@@ -853,9 +853,10 @@ function renderTasksHTML(job) {
   Object.entries(TASK_STAGES).forEach(([stageId, _]) => {
     const tasks = tasksByStage[stageId] || [];
     if (!tasks.length) return;
-    // Only hide task sections for stages strictly ahead of the current one
+    // Show tasks for current stage and all prior stages; quote shows fab tasks too
     const taskStageIdx = stageOrder.indexOf(stageId);
-    if (taskStageIdx !== -1 && taskStageIdx > currentStageIdx) return;
+    const effectiveIdx = currentStageIdx <= 0 ? 1 : currentStageIdx; // quote shows up to fab
+    if (taskStageIdx !== -1 && taskStageIdx > effectiveIdx) return;
     const stage = STAGES.find(s=>s.id===stageId);
     const done = tasks.filter(t=>t.done).length;
     html += `<div class="section-h" style="color:${stage?.color}">${stage?.label} (${done}/${tasks.length})</div>
