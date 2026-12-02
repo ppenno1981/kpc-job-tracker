@@ -441,13 +441,14 @@ textarea{resize:vertical;min-height:60px}
 
 <script>
 const STAGES = [
-  {id:'quote', label:'Quoted',      color:'#7f8c8d'},
-  {id:'fab',   label:'Fabrication', color:'#e67e22'},
-  {id:'galv',  label:'Galvanising', color:'#8e44ad'},
-  {id:'order', label:'Ordering',    color:'#2980b9'},
-  {id:'fit',   label:'Fitting',     color:'#16a085'},
-  {id:'ready', label:'Ready',       color:'#27ae60'},
-  {id:'done',  label:'Delivered',   color:'#95a5a6'},
+  {id:'quote',    label:'Quoted',      color:'#7f8c8d'},
+  {id:'fab',      label:'Fabrication', color:'#e67e22'},
+  {id:'galv',     label:'Galvanising', color:'#8e44ad'},
+  {id:'order',    label:'Ordering',    color:'#2980b9'},
+  {id:'fit',      label:'Fitting',     color:'#16a085'},
+  {id:'ready',    label:'Ready',       color:'#27ae60'},
+  {id:'delivery', label:'Delivery',    color:'#f39c12'},
+  {id:'done',     label:'Delivered',   color:'#95a5a6'},
 ];
 
 const TASK_STAGES = {
@@ -455,7 +456,9 @@ const TASK_STAGES = {
   galv:['Send to galvanisers','Collect from galvanisers'],
   order:['Axles','Wheels','Coupling','Aluboard / decking','Chassis plate & pack','Lights & wiring','Electrics'],
   fit:['Fit axles & wheels','Coupling fitted','Decking / floor','Lights wired','Final inspection','Brake test'],
-  ready:['Balance invoice sent','Invoice paid','Delivery booked'],
+  ready:['Balance invoice sent','Invoice paid'],
+  delivery:['Driver assigned','Details confirmed','Delivery booked','Delivered'],
+  admin:['Deposit Invoiced','Chassis Number Issued','Chassis Plate Printed','Pack Uploaded','Balance Invoiced','Review Requested','Job Complete'],
 };
 
 let jobs = [];
@@ -573,7 +576,7 @@ function makeCard(job, stage) {
   const isOverdue = job.due_date && new Date(job.due_date) < new Date() && job.stage !== 'done';
   const person = people.find(p => p.id == job.assigned_to);
   card.innerHTML = `
-    <div class="card-stripe" style="background:${stage.color}"></div>
+    <div class="card-stripe" style="background:${job.trailer_type==='Boxxa Box Trailer'?'#c0392b':stage.color}"></div>
     <div class="card-ref">JOB #${String(job.id).padStart(3,'0')}</div>
     <div class="card-name">${esc(job.customer_name)}</div>
     <div class="card-trailer">${esc(job.trailer_type||'')}${job.spec?' · '+esc(job.spec):''}</div>
@@ -619,6 +622,7 @@ function renderPanel(job) {
       <button class="tab-btn active" onclick="switchTab(this,'t-overview')">Overview</button>
       <button class="tab-btn" onclick="switchTab(this,'t-tasks')">Tasks</button>
       ${isAdmin?`<button class="tab-btn" onclick="switchTab(this,'t-finance')">Finance</button>`:''}
+      ${isAdmin&&job.trailer_type==='Boxxa Box Trailer'?`<button class="tab-btn" onclick="switchTab(this,'t-admin')">Admin</button>`:''}
       <button class="tab-btn" onclick="switchTab(this,'t-activity')">Activity</button>
     </div>
 
@@ -634,7 +638,17 @@ function renderPanel(job) {
         <div><strong>${esc(job.customer_name)}</strong></div>
         ${job.customer_phone?`<div style="color:var(--fg2)">${esc(job.customer_phone)}</div>`:''}
         ${job.customer_email?`<div style="color:var(--fg2)">${esc(job.customer_email)}</div>`:''}
+        ${job.customer_address?`<div style="color:var(--fg2);white-space:pre-line">${esc(job.customer_address)}</div>`:''}
       </div>
+      ${isAdmin?`
+      <div class="section-h" style="margin-top:14px">Customer Address</div>
+      <textarea id="ov-address" placeholder="Street, Town, Postcode…" style="min-height:60px;font-size:13px"
+        onblur="api.patch('/api/jobs/${job.id}',{customer_address:this.value||null})">${esc(job.customer_address||'')}</textarea>
+      `:''}
+      <div class="section-h" style="margin-top:14px">Chassis Number</div>
+      <input type="text" id="ov-chassis" value="${esc(job.chassis_number||'')}" placeholder="e.g. KPC-2026-001"
+        style="font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);color:var(--fg);width:100%;box-sizing:border-box"
+        onblur="api.patch('/api/jobs/${job.id}',{chassis_number:this.value||null})">
       ${job.notes?`<div class="section-h">Notes</div><div style="font-size:13px;color:var(--fg2);line-height:1.6">${esc(job.notes)}</div>`:''}
       <div class="section-h" style="margin-top:14px">Extras / Additional Items</div>
       <textarea id="ov-extras" placeholder="List any extras or additions…" style="min-height:70px"
@@ -698,6 +712,9 @@ function renderPanel(job) {
         </a>
       </div>
     </div>`:''}
+
+    <!-- ADMIN (Boxxa, admin only) -->
+    ${isAdmin&&job.trailer_type==='Boxxa Box Trailer'?`<div id="t-admin" class="tab-pane" hidden>${renderAdminTasksHTML(job)}</div>`:''}
 
     <!-- ACTIVITY -->
     <div id="t-activity" class="tab-pane" hidden>
@@ -789,6 +806,22 @@ function renderTasksHTML(job) {
     html += '</div>';
   });
   return html || '<div class="empty">No tasks</div>';
+}
+
+function renderAdminTasksHTML(job) {
+  const adminTasks = (job.tasks||[]).filter(t=>t.stage==='admin');
+  if (!adminTasks.length) return '<div class="empty">No admin tasks — may need to re-create this job to generate them</div>';
+  const done = adminTasks.filter(t=>t.done).length;
+  let html = `<div class="section-h" style="color:#c0392b">Admin Checklist (${done}/${adminTasks.length})</div><div class="task-list">`;
+  adminTasks.forEach(t => {
+    html += `<div class="task-item">
+      <input type="checkbox" data-task="${t.id}" ${t.done?'checked':''} id="cb-${t.id}">
+      <label id="lbl-${t.id}" class="task-label${t.done?' done':''}" for="cb-${t.id}">${esc(t.label)}</label>
+      ${t.done&&t.done_at?`<span class="task-done-at">${fmtDateShort(t.done_at)}</span>`:''}
+    </div>`;
+  });
+  html += '</div>';
+  return html;
 }
 
 function switchTab(btn, tabId) {
@@ -1056,7 +1089,7 @@ async function archiveJob(jobId) {
 
 // ── Ordering warning ──────────────────────────────────────────────────────
 function hasOrderingWarning(job) {
-  if (['done','ready','quote','fab','galv'].includes(job.stage)) return false;
+  if (['done','ready','delivery','quote','fab','galv'].includes(job.stage)) return false;
   const orderTasks = (job.tasks||[]).filter(t=>t.stage==='order');
   return orderTasks.some(t=>!t.done);
 }

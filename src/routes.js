@@ -5,11 +5,12 @@ const { generateInvoice } = require('./invoice');
 
 // Generic default tasks (used if no trailer-specific sheet found)
 const DEFAULT_TASKS = {
-  fab:   [['Steel prep',0],['Welding',1],['Frame assembly',2],['Quality check',3]],
-  galv:  [['Send to galvanisers',0],['Collect from galvanisers',1]],
-  order: [['Axles',0],['Wheels',1],['Coupling',2],['Aluboard / decking',3],['Chassis plate & pack',4],['Lights & wiring',5],['Electrics',6]],
-  fit:   [['Fit axles & wheels',0],['Coupling fitted',1],['Decking / floor',2],['Lights wired',3],['Final inspection',4],['Brake test',5]],
-  ready: [['Balance invoice sent',0],['Invoice paid',1],['Delivery booked',2]],
+  fab:      [['Steel prep',0],['Welding',1],['Frame assembly',2],['Quality check',3]],
+  galv:     [['Send to galvanisers',0],['Collect from galvanisers',1]],
+  order:    [['Axles',0],['Wheels',1],['Coupling',2],['Aluboard / decking',3],['Chassis plate & pack',4],['Lights & wiring',5],['Electrics',6]],
+  fit:      [['Fit axles & wheels',0],['Coupling fitted',1],['Decking / floor',2],['Lights wired',3],['Final inspection',4],['Brake test',5]],
+  ready:    [['Balance invoice sent',0],['Invoice paid',1]],
+  delivery: [['Driver assigned',0],['Details confirmed',1],['Delivery booked',2],['Delivered',3]],
 };
 
 // Trailer-type-specific build sheets (from KPC build sheet documents)
@@ -23,8 +24,11 @@ const BUILD_SHEETS = {
     order: [['Axle',0],['Wheels',1],['Coupling',2],['Winch',3],['Rollers',4],['Mudguards',5],['Lighting Board',6]],
   },
   'Boxxa Box Trailer': {
-    fab:   [['Chassis',0],['Roof',1],['Corners',2],['Internal Frame',3],['Rear Surround',4],['Hatch',5],['Hatch Frame',6],['Rear Doors',7],['Rear Ramp',8],['Side Door',9],['Side Door Frame',10]],
-    order: [['Axle',0],['Wheels',1],['Coupling',2],['Panels',3],['Lights',4],['Mudguards',5],['J Wheel',6],['Locks',7],['Hinges',8],['Flooring',9]],
+    fab:      [['Chassis',0],['Roof',1],['Corners',2],['Rear Surround',3],['Internal Frame',4],['Rear Doors',5],['Ramp',6],['Side Door',7],['Side Door Frame',8]],
+    order:    [['Axles',0],['Coupling',1],['Brake Parts',2],['Wheels',3],['Panels',4]],
+    fit:      [['Stored',0],['Fitted',1],['Final Inspection',2],['Brake Test',3]],
+    delivery: [['Driver Assigned',0],['Details Confirmed',1],['Delivery Booked',2],['Delivered',3]],
+    admin:    [['Deposit Invoiced',0],['Chassis Number Issued',1],['Chassis Plate Printed',2],['Pack Uploaded',3],['Balance Invoiced',4],['Review Requested',5],['Job Complete',6]],
   },
   'ATV Trailer': {
     fab:   [['Chassis',0],['Roof',1],['Sides',2],['Ramp',3],['Hinges',4],['Mesh Sides',5],['Walking Axle',6]],
@@ -38,13 +42,16 @@ const BUILD_SHEETS = {
 
 function getTasksForType(trailerType) {
   const sheet = BUILD_SHEETS[trailerType];
-  return {
-    fab:   (sheet?.fab   ?? DEFAULT_TASKS.fab),
-    galv:  DEFAULT_TASKS.galv,
-    order: (sheet?.order ?? DEFAULT_TASKS.order),
-    fit:   DEFAULT_TASKS.fit,
-    ready: DEFAULT_TASKS.ready,
+  const tasks = {
+    fab:      (sheet?.fab      ?? DEFAULT_TASKS.fab),
+    galv:     DEFAULT_TASKS.galv,
+    order:    (sheet?.order    ?? DEFAULT_TASKS.order),
+    fit:      (sheet?.fit      ?? DEFAULT_TASKS.fit),
+    ready:    DEFAULT_TASKS.ready,
+    delivery: (sheet?.delivery ?? DEFAULT_TASKS.delivery),
   };
+  if (sheet?.admin) tasks.admin = sheet.admin;
+  return tasks;
 }
 
 // ── Health ────────────────────────────────────────────────────────────────
@@ -63,7 +70,7 @@ router.get('/api/jobs', async (req, res) => {
     SELECT j.*,
       p.name AS assigned_name, p.color AS assigned_color, p.initials AS assigned_initials,
       (
-        j.stage NOT IN ('done','ready','quote','fab','galv')
+        j.stage NOT IN ('done','ready','delivery','quote','fab','galv')
         AND EXISTS (
           SELECT 1 FROM job_tasks t
           WHERE t.job_id = j.id AND t.stage = 'order' AND t.done = false
@@ -136,9 +143,9 @@ router.post('/api/jobs', async (req, res) => {
 
 // ── Update job fields ─────────────────────────────────────────────────────
 router.patch('/api/jobs/:id', async (req, res) => {
-  const allowed = ['customer_name','customer_phone','customer_email','trailer_type',
-    'spec','notes','extras','price','deposit_amount','deposit_paid','balance_paid','stage',
-    'assigned_to','due_date','fitting_date','fab_date','archived'];
+  const allowed = ['customer_name','customer_phone','customer_email','customer_address',
+    'trailer_type','spec','notes','extras','chassis_number','price','deposit_amount',
+    'deposit_paid','balance_paid','stage','assigned_to','due_date','fitting_date','fab_date','archived'];
   const updates = [];
   const vals = [];
   let i = 1;

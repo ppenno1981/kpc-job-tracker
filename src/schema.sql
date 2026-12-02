@@ -79,6 +79,16 @@ DO $$ BEGIN
   END IF;
 END $$;
 DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='jobs' AND column_name='customer_address') THEN
+    ALTER TABLE jobs ADD COLUMN customer_address TEXT;
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='jobs' AND column_name='chassis_number') THEN
+    ALTER TABLE jobs ADD COLUMN chassis_number TEXT;
+  END IF;
+END $$;
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='jobs' AND column_name='archived') THEN
     ALTER TABLE jobs ADD COLUMN archived BOOLEAN DEFAULT false;
   END IF;
