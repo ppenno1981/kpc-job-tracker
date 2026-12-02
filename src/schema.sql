@@ -99,6 +99,18 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+CREATE TABLE IF NOT EXISTS job_parts (
+  id SERIAL PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  qty TEXT DEFAULT '1',
+  part_number TEXT,
+  supplier TEXT,
+  ordered BOOLEAN DEFAULT false,
+  arrived BOOLEAN DEFAULT false,
+  sort_order INTEGER DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS galv_sends (
   id SERIAL PRIMARY KEY,
   sent_at TIMESTAMPTZ DEFAULT NOW(),

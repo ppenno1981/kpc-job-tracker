@@ -13,6 +13,31 @@ const DEFAULT_TASKS = {
   delivery: [['Driver assigned',0],['Details confirmed',1],['Delivery booked',2],['Delivered',3]],
 };
 
+// Default parts lists per trailer type (pre-populate ordering tab)
+const DEFAULT_PARTS = {
+  'Whiterock Road Trailer': [
+    {label:'Axles',qty:'1'},{label:'Wheels',qty:'4'},{label:'Coupling',qty:'1'},
+    {label:'J Wheel',qty:'1'},{label:'Flooring',qty:'1'},
+  ],
+  'WhiteWater Boat Trailer': [
+    {label:'Axle',qty:'1'},{label:'Wheels',qty:'2'},{label:'Coupling',qty:'1'},
+    {label:'Winch',qty:'1'},{label:'Rollers',qty:'1'},{label:'Mudguards',qty:'2'},{label:'Lighting Board',qty:'1'},
+  ],
+  'Boxxa Box Trailer': [
+    {label:'Axles',qty:'1'},{label:'Coupling',qty:'1'},{label:'Brake Parts',qty:'1'},
+    {label:'Wheels',qty:'2'},{label:'Panels',qty:'1'},
+  ],
+  'ATV Trailer': [
+    {label:'Stub Axles',qty:'2'},{label:'Wheels',qty:'4'},{label:'Coupling',qty:'1'},
+    {label:'J Wheel',qty:'1'},{label:'Flooring',qty:'1'},
+  ],
+  'IBC Trailer': [
+    {label:'Stub Axles',qty:'2'},{label:'Wheels',qty:'4'},{label:'Coupling',qty:'1'},
+    {label:'Drinker',qty:'1'},{label:'Wheel Bolts',qty:'1'},{label:'Ratchet Strap',qty:'2'},
+    {label:'Hose',qty:'1'},{label:'Connectors',qty:'1'},{label:'Stand',qty:'1'},
+  ],
+};
+
 // Trailer-type-specific build sheets (from KPC build sheet documents)
 const BUILD_SHEETS = {
   'Whiterock Road Trailer': {
@@ -72,8 +97,8 @@ router.get('/api/jobs', async (req, res) => {
       (
         j.stage NOT IN ('done','ready','delivery','quote','fab','galv')
         AND EXISTS (
-          SELECT 1 FROM job_tasks t
-          WHERE t.job_id = j.id AND t.stage = 'order' AND t.done = false
+          SELECT 1 FROM job_parts p
+          WHERE p.job_id = j.id AND p.ordered = false
         )
       ) AS ordering_warn
     FROM jobs j LEFT JOIN people p ON j.assigned_to = p.id
@@ -102,7 +127,12 @@ router.get('/api/jobs/:id', async (req, res) => {
     [req.params.id]
   );
 
-  res.json({ ...rows[0], tasks: tasks.rows, activity: activity.rows });
+  const parts = await pool.query(
+    'SELECT * FROM job_parts WHERE job_id = $1 ORDER BY sort_order, id',
+    [req.params.id]
+  );
+
+  res.json({ ...rows[0], tasks: tasks.rows, activity: activity.rows, parts: parts.rows });
 });
 
 // ── Create job ────────────────────────────────────────────────────────────
@@ -129,6 +159,16 @@ router.post('/api/jobs', async (req, res) => {
         [jobId, stage, label, order]
       );
     }
+  }
+
+  // Seed parts list from trailer type defaults
+  const partsToSeed = DEFAULT_PARTS[trailer_type] || [];
+  for (let idx = 0; idx < partsToSeed.length; idx++) {
+    const p = partsToSeed[idx];
+    await pool.query(
+      'INSERT INTO job_parts (job_id, label, qty, sort_order) VALUES ($1,$2,$3,$4)',
+      [jobId, p.label, p.qty||'1', idx]
+    );
   }
 
   await pool.query('INSERT INTO job_activity (job_id, text) VALUES ($1, $2)',
@@ -226,6 +266,46 @@ router.get('/api/schedule', async (req, res) => {
 router.post('/api/admin/verify', (req, res) => {
   const pin = process.env.ADMIN_PIN || '1234';
   res.json({ ok: req.body.pin === pin });
+});
+
+// ── Parts (ordering) ─────────────────────────────────────────────────────
+router.get('/api/jobs/:id/parts', async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT * FROM job_parts WHERE job_id = $1 ORDER BY sort_order, id',
+    [req.params.id]
+  );
+  res.json(rows);
+});
+
+router.post('/api/jobs/:id/parts', async (req, res) => {
+  const { label, qty, part_number, supplier } = req.body;
+  if (!label?.trim()) return res.status(400).json({ error: 'Label required' });
+  const { rows } = await pool.query(
+    `INSERT INTO job_parts (job_id, label, qty, part_number, supplier)
+     VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+    [req.params.id, label.trim(), qty||'1', part_number||null, supplier||null]
+  );
+  res.json(rows[0]);
+});
+
+router.patch('/api/parts/:id', async (req, res) => {
+  const allowed = ['label','qty','part_number','supplier','ordered','arrived','sort_order'];
+  const updates = [], vals = [];
+  let i = 1;
+  for (const [k, v] of Object.entries(req.body)) {
+    if (!allowed.includes(k)) continue;
+    updates.push(`${k} = $${i++}`);
+    vals.push(v === '' ? null : v);
+  }
+  if (!updates.length) return res.json({ ok: true });
+  vals.push(req.params.id);
+  await pool.query(`UPDATE job_parts SET ${updates.join(',')} WHERE id = $${i}`, vals);
+  res.json({ ok: true });
+});
+
+router.delete('/api/parts/:id', async (req, res) => {
+  await pool.query('DELETE FROM job_parts WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
 });
 
 // ── Galv send list ────────────────────────────────────────────────────────
