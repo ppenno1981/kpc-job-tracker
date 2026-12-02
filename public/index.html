@@ -647,11 +647,9 @@ function renderPanel(job) {
         ${job.customer_email?`<div style="color:var(--fg2)">${esc(job.customer_email)}</div>`:''}
         ${job.customer_address?`<div style="color:var(--fg2);white-space:pre-line">${esc(job.customer_address)}</div>`:''}
       </div>
-      ${isAdmin?`
       <div class="section-h" style="margin-top:14px">Customer Address</div>
       <textarea id="ov-address" placeholder="Street, Town, Postcode…" style="min-height:60px;font-size:13px"
         onblur="api.patch('/api/jobs/${job.id}',{customer_address:this.value||null})">${esc(job.customer_address||'')}</textarea>
-      `:''}
       <div class="section-h" style="margin-top:14px">Chassis Number</div>
       <input type="text" id="ov-chassis" value="${esc(job.chassis_number||'')}" placeholder="e.g. KPC-2026-001"
         style="font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);color:var(--fg);width:100%;box-sizing:border-box"
