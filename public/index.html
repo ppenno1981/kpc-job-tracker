@@ -274,6 +274,12 @@ textarea{resize:vertical;min-height:60px}
       </div>
       <div class="form-group"><label>Job Notes / Specification</label><textarea id="n-notes" placeholder="Special requirements, finish, options…"></textarea></div>
 
+      <div class="section-h">Assignment</div>
+      <div class="form-row">
+        <div class="form-group"><label>Assigned To</label><select id="n-assign"><option value="">Unassigned</option></select></div>
+        <div class="form-group"><label>Target Completion</label><input id="n-due" type="date"></div>
+      </div>
+
       <div class="section-h">Financials</div>
       <div class="form-row">
         <div class="form-group"><label>Total Price (£)</label><input id="n-price" type="number" min="0" step="1" placeholder="0"></div>
@@ -285,11 +291,6 @@ textarea{resize:vertical;min-height:60px}
         </label>
       </div>
 
-      <div class="section-h">Scheduling</div>
-      <div class="form-row">
-        <div class="form-group"><label>Target Completion</label><input id="n-due" type="date"></div>
-        <div class="form-group"><label>Assigned To</label><select id="n-assign"><option value="">Unassigned</option></select></div>
-      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeNewJob()">Cancel</button>
