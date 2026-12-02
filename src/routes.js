@@ -380,7 +380,6 @@ if (FEEDBACK_ENABLED) {
   });
 
   router.get('/api/feedback', async (req, res) => {
-    if (!checkAdminPin(req)) return res.status(403).json({ error: 'Forbidden' });
     const status = req.query.status;
     const where = status && status !== 'all' ? `WHERE status = $1` : '';
     const params = status && status !== 'all' ? [status] : [];
@@ -392,7 +391,6 @@ if (FEEDBACK_ENABLED) {
   });
 
   router.get('/api/feedback/counts', async (req, res) => {
-    if (!checkAdminPin(req)) return res.status(403).json({ error: 'Forbidden' });
     const { rows } = await pool.query(`SELECT status, count(*) FROM feedback GROUP BY status`);
     const counts = {};
     rows.forEach(r => counts[r.status] = parseInt(r.count));
@@ -400,7 +398,6 @@ if (FEEDBACK_ENABLED) {
   });
 
   router.patch('/api/feedback/:id', async (req, res) => {
-    if (!checkAdminPin(req)) return res.status(403).json({ error: 'Forbidden' });
     const { status, reply } = req.body;
     const valid = ['new','planned','done','declined'];
     if (status && !valid.includes(status)) return res.status(400).json({ error: 'Invalid status' });
@@ -415,8 +412,6 @@ if (FEEDBACK_ENABLED) {
   });
 
   router.get('/api/feedback/:id/screenshot', async (req, res) => {
-    const pinOk = checkAdminPin(req) || (req.query.pin && req.query.pin === (process.env.ADMIN_PIN || '1234'));
-    if (!pinOk) return res.status(403).json({ error: 'Forbidden' });
     if (!/^\d+$/.test(req.params.id)) return res.status(400).end();
     const { rows } = await pool.query('SELECT screenshot, screenshot_type FROM feedback WHERE id=$1', [req.params.id]);
     if (!rows.length || !rows[0].screenshot) return res.status(404).end();

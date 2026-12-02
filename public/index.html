@@ -371,7 +371,7 @@ textarea{resize:vertical;min-height:60px}
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
       <span id="driverLabel">Driver View</span>
     </button>
-    <button id="feedbackNavBtn" hidden onclick="openFeedbackAdmin()"
+    <button id="feedbackNavBtn" onclick="openFeedbackAdmin()"
       style="align-items:center;gap:6px;padding:5px 10px;border-radius:var(--radius);border:none;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;display:flex">
       Feedback <span id="feedbackBadge" style="display:none;background:#1d4ed8;color:#fff;border-radius:10px;padding:1px 6px;font-size:11px"></span>
     </button>
@@ -557,9 +557,8 @@ async function submitSuggestion() {
 }
 
 async function loadFeedbackCounts() {
-  if (!adminPin) return;
   try {
-    const counts = await fetch('/api/feedback/counts', { headers: { 'X-Admin-Pin': adminPin } }).then(r => r.json());
+    const counts = await api.get('/api/feedback/counts');
     const badge = document.getElementById('feedbackBadge');
     const n = (counts.new || 0) + (counts.planned || 0);
     badge.textContent = n;
@@ -604,7 +603,7 @@ async function loadFbList() {
   el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
   try {
     const url = _fbStatus === 'all' ? '/api/feedback' : `/api/feedback?status=${_fbStatus}`;
-    const rows = await fetch(url, { headers: { 'X-Admin-Pin': adminPin } }).then(r => r.json());
+    const rows = await api.get(url);
     if (!rows.length) { el.innerHTML = '<div style="color:var(--fg2);font-size:13px;padding:20px 0">No suggestions here.</div>'; return; }
     el.innerHTML = rows.map(r => `
       <div style="border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:12px">
@@ -616,7 +615,7 @@ async function loadFbList() {
         </div>
         <div style="font-size:14px;margin-bottom:8px">${r.message.replace(/</g,'&lt;')}</div>
         <div style="font-size:11px;color:var(--fg3);margin-bottom:10px">${r.page_path}</div>
-        ${r.has_screenshot ? `<div style="margin-bottom:10px"><img src="/api/feedback/${r.id}/screenshot?pin=${encodeURIComponent(adminPin)}" style="max-width:100%;max-height:200px;border-radius:6px;border:1px solid var(--border)"></div>` : ''}
+        ${r.has_screenshot ? `<div style="margin-bottom:10px"><img src="/api/feedback/${r.id}/screenshot" style="max-width:100%;max-height:200px;border-radius:6px;border:1px solid var(--border)"></div>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${['new','planned','done','declined'].map(s => s!==r.status ? `<button onclick="setFbItemStatus(${r.id},'${s}')" style="font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--fg);cursor:pointer;font-family:inherit">${s==='declined'?'Not doing':s.charAt(0).toUpperCase()+s.slice(1)}</button>` : '').join('')}
         </div>
@@ -628,7 +627,7 @@ async function loadFbList() {
 
 async function setFbItemStatus(id, status) {
   try {
-    await fetch(`/api/feedback/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json','X-Admin-Pin':adminPin}, body:JSON.stringify({status}) });
+    await api.patch(`/api/feedback/${id}`, { status });
     loadFbList();
     loadFeedbackCounts();
   } catch(e) {}
@@ -639,6 +638,7 @@ async function init() {
   [jobs, people] = await Promise.all([api.get('/api/jobs'), api.get('/api/people')]);
   populateAssignSelect(document.getElementById('n-assign'));
   render();
+  loadFeedbackCounts();
 }
 
 async function loadJobs() {
@@ -1332,7 +1332,7 @@ function toggleAdmin() {
     document.getElementById('driverBtn').hidden = true;
     document.getElementById('driverBtn').style.background = '';
     document.getElementById('driverBtn').style.color = '#f39c12';
-    document.getElementById('feedbackNavBtn').hidden = true;
+    // feedbackNavBtn always visible
     render();
     if (activeJobId) refreshPanel(activeJobId);
     toast('Admin mode off');
@@ -1353,7 +1353,6 @@ async function verifyAdmin() {
     document.getElementById('adminLabel').textContent = 'Admin ✓';
     document.getElementById('adminBtn').style.background = 'rgba(255,255,255,.25)';
     document.getElementById('driverBtn').hidden = false;
-    document.getElementById('feedbackNavBtn').hidden = false;
     loadFeedbackCounts();
     render();
     if (activeJobId) refreshPanel(activeJobId);
