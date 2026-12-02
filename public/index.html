@@ -853,9 +853,9 @@ function renderTasksHTML(job) {
   Object.entries(TASK_STAGES).forEach(([stageId, _]) => {
     const tasks = tasksByStage[stageId] || [];
     if (!tasks.length) return;
-    // Only show task sections the job has reached
+    // Only hide task sections for stages strictly ahead of the current one
     const taskStageIdx = stageOrder.indexOf(stageId);
-    if (taskStageIdx > currentStageIdx) return;
+    if (taskStageIdx !== -1 && taskStageIdx > currentStageIdx) return;
     const stage = STAGES.find(s=>s.id===stageId);
     const done = tasks.filter(t=>t.done).length;
     html += `<div class="section-h" style="color:${stage?.color}">${stage?.label} (${done}/${tasks.length})</div>
