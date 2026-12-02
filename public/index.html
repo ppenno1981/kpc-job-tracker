@@ -846,10 +846,15 @@ function renderTasksHTML(job) {
     if (!tasksByStage[t.stage]) tasksByStage[t.stage] = [];
     tasksByStage[t.stage].push(t);
   });
+  const stageOrder = STAGES.map(s=>s.id);
+  const currentStageIdx = stageOrder.indexOf(job.stage);
   let html = '';
   Object.entries(TASK_STAGES).forEach(([stageId, _]) => {
     const tasks = tasksByStage[stageId] || [];
     if (!tasks.length) return;
+    // Only show task sections the job has reached
+    const taskStageIdx = stageOrder.indexOf(stageId);
+    if (taskStageIdx > currentStageIdx) return;
     const stage = STAGES.find(s=>s.id===stageId);
     const done = tasks.filter(t=>t.done).length;
     html += `<div class="section-h" style="color:${stage?.color}">${stage?.label} (${done}/${tasks.length})</div>
