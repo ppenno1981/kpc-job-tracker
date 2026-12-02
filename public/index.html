@@ -362,6 +362,10 @@ textarea{resize:vertical;min-height:60px}
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
       Operatives
     </button>
+    <button class="btn btn-ghost btn-sm" id="driverBtn" onclick="toggleDriverView()" hidden style="color:#f39c12;border-color:#f39c12">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+      <span id="driverLabel">Driver View</span>
+    </button>
     <button class="btn btn-ghost btn-sm" id="adminBtn" onclick="toggleAdmin()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
       <span id="adminLabel">Admin</span>
@@ -467,6 +471,7 @@ let activeJobId = null;
 let showTeam = false;
 let isAdmin = false;
 let showArchived = false;
+let showDriverView = false;
 
 // ── API helpers ───────────────────────────────────────────────────────────
 const api = {
@@ -519,6 +524,8 @@ function renderStats() {
 function renderKanban() {
   const wrap = document.getElementById('kanban');
   wrap.innerHTML = '';
+
+  if (showDriverView) { renderDriverView(wrap); return; }
 
   if (showArchived) {
     // Simple list view for archived jobs
@@ -1040,8 +1047,12 @@ async function renderSchedule() {
 function toggleAdmin() {
   if (isAdmin) {
     isAdmin = false;
+    if (showDriverView) { showDriverView = false; document.getElementById('driverLabel').textContent = 'Driver View'; }
     document.getElementById('adminLabel').textContent = 'Admin';
     document.getElementById('adminBtn').style.background = '';
+    document.getElementById('driverBtn').hidden = true;
+    document.getElementById('driverBtn').style.background = '';
+    document.getElementById('driverBtn').style.color = '#f39c12';
     render();
     if (activeJobId) refreshPanel(activeJobId);
     toast('Admin mode off');
@@ -1060,6 +1071,7 @@ async function verifyAdmin() {
     document.getElementById('adminModal').hidden = true;
     document.getElementById('adminLabel').textContent = 'Admin ✓';
     document.getElementById('adminBtn').style.background = 'rgba(255,255,255,.25)';
+    document.getElementById('driverBtn').hidden = false;
     render();
     if (activeJobId) refreshPanel(activeJobId);
     toast('Admin mode on');
@@ -1068,6 +1080,74 @@ async function verifyAdmin() {
     document.getElementById('adminPin').value = '';
     document.getElementById('adminPin').focus();
   }
+}
+
+// ── Driver view ───────────────────────────────────────────────────────────
+function toggleDriverView() {
+  showDriverView = !showDriverView;
+  const btn = document.getElementById('driverBtn');
+  const lbl = document.getElementById('driverLabel');
+  btn.style.background = showDriverView ? '#f39c12' : '';
+  btn.style.color = showDriverView ? '#fff' : '#f39c12';
+  lbl.textContent = showDriverView ? '← Board View' : 'Driver View';
+  if (showDriverView) { closePanel(); closeTeam(); closeSchedule(); }
+  render();
+}
+
+function renderDriverView(wrap) {
+  const deliveryJobs = jobs.filter(j => j.stage === 'delivery');
+  const container = document.createElement('div');
+  container.style.cssText = 'flex:1;overflow-y:auto;padding:20px';
+
+  const heading = document.createElement('div');
+  heading.style.cssText = 'font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:18px;margin-bottom:4px;color:#f39c12';
+  heading.textContent = '🚚 Driver View — Delivery Jobs';
+  const sub = document.createElement('div');
+  sub.style.cssText = 'font-size:12px;color:var(--fg3);margin-bottom:20px';
+  sub.textContent = `${deliveryJobs.length} job${deliveryJobs.length!==1?'s':''} awaiting delivery`;
+  container.appendChild(heading);
+  container.appendChild(sub);
+
+  if (!deliveryJobs.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.style.padding = '40px';
+    empty.textContent = 'No jobs currently in the delivery stage';
+    container.appendChild(empty);
+    wrap.appendChild(container);
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px';
+
+  deliveryJobs.forEach(j => {
+    const person = people.find(p => p.id == j.assigned_to);
+    const card = document.createElement('div');
+    card.style.cssText = 'background:var(--surface);border:1px solid var(--border);border-left:4px solid #f39c12;border-radius:var(--radius);padding:16px;cursor:pointer;transition:box-shadow .15s';
+    card.onmouseenter = () => card.style.boxShadow = '0 4px 16px rgba(0,0,0,.12)';
+    card.onmouseleave = () => card.style.boxShadow = '';
+    card.innerHTML = `
+      <div style="font-size:11px;color:var(--fg3);font-weight:600;margin-bottom:4px">JOB #${String(j.id).padStart(3,'0')}</div>
+      <div style="font-weight:700;font-size:15px;margin-bottom:2px">${esc(j.customer_name)}</div>
+      <div style="font-size:12px;color:var(--fg2);margin-bottom:12px">${esc(j.trailer_type||'')}${j.spec?' · '+esc(j.spec):''}</div>
+      ${j.customer_phone ? `<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f39c12" stroke-width="2"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.8 19.79 19.79 0 01.11 1.18 2 2 0 012.11 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 7.09a16 16 0 006 6l.46-.46a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 14.92v2z"/></svg>
+        <a href="tel:${esc(j.customer_phone)}" onclick="event.stopPropagation()" style="color:var(--fg);text-decoration:none;font-weight:600">${esc(j.customer_phone)}</a>
+      </div>` : '<div style="font-size:12px;color:var(--fg3);margin-bottom:6px">No phone number</div>'}
+      ${j.customer_address ? `<div style="display:flex;align-items:flex-start;gap:8px;font-size:13px;margin-bottom:12px">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f39c12" stroke-width="2" style="flex-shrink:0;margin-top:2px"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span style="white-space:pre-line;line-height:1.4">${esc(j.customer_address)}</span>
+      </div>` : '<div style="font-size:12px;color:var(--warn);margin-bottom:12px">⚠ No address set — open job to add</div>'}
+      ${j.due_date ? `<div style="font-size:11px;color:var(--fg3)">Due ${fmtDate(j.due_date)}</div>` : ''}
+      ${person ? `<div style="font-size:11px;font-weight:700;color:${person.color};margin-top:4px">${person.name}</div>` : ''}
+    `;
+    card.onclick = () => { toggleDriverView(); openPanel(j.id); };
+    grid.appendChild(card);
+  });
+
+  container.appendChild(grid);
+  wrap.appendChild(container);
 }
 
 // ── Archive ───────────────────────────────────────────────────────────────
