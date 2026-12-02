@@ -250,7 +250,7 @@ textarea{resize:vertical;min-height:60px}
       <div class="form-row">
         <div class="form-group">
           <label>Trailer Type</label>
-          <select id="n-type">
+          <select id="n-type" onchange="document.getElementById('n-model-row').style.display=this.value==='Boxxa Box Trailer'?'':'none'">
             <option value="">Select…</option>
             <optgroup label="── KPC Build Sheets ──">
               <option>Whiterock Road Trailer</option>
@@ -271,6 +271,24 @@ textarea{resize:vertical;min-height:60px}
           </select>
         </div>
         <div class="form-group"><label>Size / Spec</label><input id="n-spec" placeholder="e.g. 10x6 twin axle"></div>
+      </div>
+      <div class="form-group" id="n-model-row" style="display:none">
+        <label>Boxxa Model</label>
+        <select id="n-model">
+          <option value="">Select model…</option>
+          <optgroup label="── Unbraked ──">
+            <option>644SU</option><option>645SU</option>
+            <option>744SU</option><option>745SU</option><option>755SU</option>
+            <option>844SU</option><option>845SU</option><option>855SU</option>
+            <option>855TU</option><option>856SU</option><option>856TU</option>
+            <option>955SU</option><option>955TU</option><option>956SU</option><option>956TU</option>
+            <option>1055TU</option><option>1056TU</option>
+            <option>1255TU</option><option>1256TU</option>
+          </optgroup>
+          <optgroup label="── Braked ──">
+            <option>845SB</option>
+          </optgroup>
+        </select>
       </div>
       <div class="form-group"><label>Job Notes / Specification</label><textarea id="n-notes" placeholder="Special requirements, finish, options…"></textarea></div>
 
@@ -358,6 +376,10 @@ textarea{resize:vertical;min-height:60px}
     <button class="btn btn-ghost btn-sm" onclick="openGalvList()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
       Galv List
+    </button>
+    <button class="btn btn-ghost btn-sm" onclick="openToOrder()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+      To Order
     </button>
     <button class="btn btn-ghost btn-sm" id="teamBtn" onclick="toggleTeam()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
@@ -491,6 +513,52 @@ const api = {
   patch: (url, body) => fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()),
   delete: url => fetch(url,{method:'DELETE'}).then(r=>r.json()),
 };
+
+// ── To Order ──────────────────────────────────────────────────────────────
+async function openToOrder() {
+  document.getElementById('toOrderOverlay').style.display = 'flex';
+  const el = document.getElementById('toOrderList');
+  el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
+  try {
+    const rows = await api.get('/api/to-order');
+    if (!rows.length) {
+      el.innerHTML = '<div style="color:var(--fg2);font-size:14px;padding:20px 0">Nothing to order — all parts are marked as ordered.</div>';
+      return;
+    }
+    el.innerHTML = `
+      <table style="width:100%;border-collapse:collapse;font-size:14px">
+        <thead>
+          <tr style="border-bottom:2px solid var(--border)">
+            <th style="text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Part</th>
+            <th style="text-align:center;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Jobs</th>
+            <th style="text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Breakdown</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(r => {
+            const breakdown = r.jobs.map(j => `${esc(j.customer)} (${esc(j.model||'')} × ${j.qty})`).join(', ');
+            const totalQty = r.jobs.reduce((sum, j) => {
+              const n = parseFloat(j.qty);
+              return sum + (isNaN(n) ? 1 : n);
+            }, 0);
+            return `<tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:10px 10px;font-weight:600">${esc(r.label)}${r.part_number?` <span style="font-size:11px;color:var(--fg3);font-weight:400">${esc(r.part_number)}</span>`:''}</td>
+              <td style="padding:10px 10px;text-align:center">
+                <span style="display:inline-block;min-width:32px;background:var(--accent);color:#fff;border-radius:12px;padding:2px 10px;font-weight:700;font-size:13px">${totalQty % 1 === 0 ? totalQty : totalQty.toFixed(1)}</span>
+              </td>
+              <td style="padding:10px 10px;font-size:12px;color:var(--fg2)">${breakdown}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  } catch(e) {
+    el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load.</div>';
+  }
+}
+
+function closeToOrder() {
+  document.getElementById('toOrderOverlay').style.display = 'none';
+}
 
 // ── Feedback / Suggest a change ───────────────────────────────────────────
 let _suggestFile = null;
@@ -780,7 +848,7 @@ function makeCard(job, stage) {
     <div class="card-stripe" style="background:${job.trailer_type==='Boxxa Box Trailer'?'#c0392b':stage.color}"></div>
     <div class="card-ref">JOB #${String(job.id).padStart(3,'0')}</div>
     <div class="card-name">${esc(job.customer_name)}</div>
-    <div class="card-trailer">${esc(job.trailer_type||'')}${job.spec?' · '+esc(job.spec):''}</div>
+    <div class="card-trailer">${esc(job.model?`Boxxa ${job.model}`:job.trailer_type||'')}${job.spec?' · '+esc(job.spec):''}</div>
     <div class="card-meta">
       ${person ? `<span class="chip" style="background:${person.color}22;color:${person.color}">${person.initials}</span>` : ''}
       ${job.deposit_paid ? `<span class="chip" style="background:#e8f8ef;color:var(--success)">£${parseFloat(job.deposit_amount||0).toLocaleString()} dep</span>` : ''}
@@ -1202,11 +1270,13 @@ async function saveNewJob() {
   const v = id => document.getElementById(id).value.trim();
   const customer_name = v('n-cust');
   if (!customer_name) { toast('Please enter a customer name'); return; }
+  const trailerType = v('n-type');
   const body = {
     customer_name,
     customer_phone: v('n-phone'),
     customer_email: v('n-email'),
-    trailer_type: v('n-type'),
+    trailer_type: trailerType,
+    model: trailerType === 'Boxxa Box Trailer' ? v('n-model') : '',
     spec: v('n-spec'),
     notes: v('n-notes'),
     price: parseFloat(document.getElementById('n-price').value)||0,
@@ -1668,6 +1738,20 @@ function printGalvList() {
 
 init();
 </script>
+
+<!-- To Order modal -->
+<div id="toOrderOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:flex-start;justify-content:center;padding-top:40px" onclick="if(event.target===this)closeToOrder()">
+  <div style="background:var(--surface);border-radius:12px;width:90%;max-width:720px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border)">
+      <div>
+        <div style="font-weight:700;font-size:18px">Parts to Order</div>
+        <div style="font-size:12px;color:var(--fg2);margin-top:2px">Unordered parts across all active jobs — mark as ordered in each job's Ordering tab.</div>
+      </div>
+      <button onclick="closeToOrder()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--fg2)">&times;</button>
+    </div>
+    <div style="flex:1;overflow-y:auto;padding:20px 24px" id="toOrderList"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
+  </div>
+</div>
 
 <!-- Suggest a change button (always visible) -->
 <button id="suggestBtn" onclick="openSuggestModal()"

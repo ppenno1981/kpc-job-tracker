@@ -13,6 +13,49 @@ const DEFAULT_TASKS = {
   delivery: [['Driver assigned',0],['Details confirmed',1],['Delivery booked',2],['Delivered',3]],
 };
 
+// Boxxa model BOM — keyed by model code, parts seeded when job is created
+// SU = single axle unbraked, TU = twin axle unbraked, SB = single axle braked
+const BOXXA_BOM = {
+  '644SU':  { axle:'WW04', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '645SU':  { axle:'WW04', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '744SU':  { axle:'WW04', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '745SU':  { axle:'WW04', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '755SU':  { axle:'WW26', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '844SU':  { axle:'WW04', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '845SU':  { axle:'WW04', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '855SU':  { axle:'WW26', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '855TU':  { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '856SU':  { axle:'WW26', axles:1, tyre:'155 R13', wheels:5, braked:false },
+  '856TU':  { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '955SU':  { axle:'WW26', axles:1, tyre:'155 R13', wheels:3, braked:false },
+  '955TU':  { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '956SU':  { axle:'WW26', axles:1, tyre:'155 R13', wheels:5, braked:false },
+  '956TU':  { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '1055TU': { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '1056TU': { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '1255TU': { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '1256TU': { axle:'WW26', axles:2, tyre:'155 R13', wheels:5, braked:false },
+  '845SB':  { axle:'WW05', axles:1, tyre:'165 R13', wheels:3, braked:true,  coupling:'KFG20', brakeCables:'2 × 1400mm', balanceBar:'Single' },
+};
+
+function boxxaParts(model) {
+  const b = BOXXA_BOM[model];
+  if (!b) return [];
+  const parts = [
+    { label: `Axle (${b.axle})`, qty: String(b.axles) },
+    { label: `Wheels ${b.tyre}`,  qty: String(b.wheels) },
+  ];
+  if (b.braked) {
+    parts.push({ label: `Coupling (${b.coupling})`, qty: '1' });
+    parts.push({ label: `Brake Cables (${b.brakeCables})`, qty: '1' });
+    parts.push({ label: `Balance Bar Kit (${b.balanceBar})`, qty: '1' });
+  }
+  parts.push({ label: 'Chassis Plate & Pack', qty: '1' });
+  parts.push({ label: 'Lights & Wiring', qty: '1' });
+  parts.push({ label: 'Aluboard / Decking', qty: '1' });
+  return parts;
+}
+
 // Default parts lists per trailer type (pre-populate ordering tab)
 const DEFAULT_PARTS = {
   'Whiterock Road Trailer': [
@@ -137,15 +180,15 @@ router.get('/api/jobs/:id', async (req, res) => {
 
 // ── Create job ────────────────────────────────────────────────────────────
 router.post('/api/jobs', async (req, res) => {
-  const { customer_name, customer_phone, customer_email, trailer_type, spec, notes,
+  const { customer_name, customer_phone, customer_email, trailer_type, model, spec, notes,
           price, deposit_amount, deposit_paid, assigned_to, due_date } = req.body;
 
   const { rows } = await pool.query(`
-    INSERT INTO jobs (customer_name, customer_phone, customer_email, trailer_type, spec,
+    INSERT INTO jobs (customer_name, customer_phone, customer_email, trailer_type, model, spec,
       notes, price, deposit_amount, deposit_paid, assigned_to, due_date, stage)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'quote') RETURNING id
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'quote') RETURNING id
   `, [customer_name, customer_phone||null, customer_email||null, trailer_type||null,
-      spec||null, notes||null, price||0, deposit_amount||0,
+      model||null, spec||null, notes||null, price||0, deposit_amount||0,
       deposit_paid||false, assigned_to||null, due_date||null]);
 
   const jobId = rows[0].id;
@@ -161,8 +204,10 @@ router.post('/api/jobs', async (req, res) => {
     }
   }
 
-  // Seed parts list from trailer type defaults
-  const partsToSeed = DEFAULT_PARTS[trailer_type] || [];
+  // Seed parts list — Boxxa uses model-specific BOM, others use type defaults
+  const partsToSeed = (trailer_type === 'Boxxa Box Trailer' && model)
+    ? boxxaParts(model)
+    : (DEFAULT_PARTS[trailer_type] || []);
   for (let idx = 0; idx < partsToSeed.length; idx++) {
     const p = partsToSeed[idx];
     await pool.query(
@@ -184,7 +229,7 @@ router.post('/api/jobs', async (req, res) => {
 // ── Update job fields ─────────────────────────────────────────────────────
 router.patch('/api/jobs/:id', async (req, res) => {
   const allowed = ['customer_name','customer_phone','customer_email','customer_address',
-    'trailer_type','spec','notes','extras','chassis_number','price','deposit_amount',
+    'trailer_type','model','spec','notes','extras','chassis_number','price','deposit_amount',
     'deposit_paid','balance_paid','stage','assigned_to','due_date','fitting_date','fab_date','archived'];
   const updates = [];
   const vals = [];
@@ -269,6 +314,41 @@ router.post('/api/admin/verify', (req, res) => {
 });
 
 // ── Parts (ordering) ─────────────────────────────────────────────────────
+// To Order — aggregate unordered parts across all active jobs
+router.get('/api/to-order', async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT
+      jp.label,
+      jp.part_number,
+      jp.supplier,
+      json_agg(json_build_object(
+        'job_id', j.id,
+        'customer', j.customer_name,
+        'model', COALESCE(j.model, j.trailer_type),
+        'qty', jp.qty
+      ) ORDER BY j.id) AS jobs,
+      COUNT(*) AS line_count
+    FROM job_parts jp
+    JOIN jobs j ON j.id = jp.job_id
+    WHERE jp.ordered = false
+      AND j.archived = false
+      AND j.stage NOT IN ('done')
+    GROUP BY jp.label, jp.part_number, jp.supplier
+    ORDER BY jp.label
+  `);
+  res.json(rows);
+});
+
+// Boxxa model list (for new job form)
+router.get('/api/boxxa-models', (req, res) => {
+  res.json(Object.keys(BOXXA_BOM).map(code => ({
+    code,
+    label: `Boxxa ${code}`,
+    axles: BOXXA_BOM[code].axles,
+    braked: BOXXA_BOM[code].braked,
+  })));
+});
+
 router.get('/api/jobs/:id/parts', async (req, res) => {
   const { rows } = await pool.query(
     'SELECT * FROM job_parts WHERE job_id = $1 ORDER BY sort_order, id',

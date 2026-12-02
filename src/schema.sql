@@ -111,6 +111,12 @@ CREATE TABLE IF NOT EXISTS job_parts (
   sort_order INTEGER DEFAULT 0
 );
 
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='jobs' AND column_name='model') THEN
+    ALTER TABLE jobs ADD COLUMN model TEXT;
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS galv_sends (
   id SERIAL PRIMARY KEY,
   sent_at TIMESTAMPTZ DEFAULT NOW(),
