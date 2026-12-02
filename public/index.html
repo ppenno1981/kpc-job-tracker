@@ -362,9 +362,9 @@ textarea{resize:vertical;min-height:60px}
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
       Operatives
     </button>
-    <button class="btn btn-ghost btn-sm" id="operViewBtn" onclick="openPersonPicker()">
+    <button class="btn btn-ghost btn-sm" id="operViewBtn" onclick="activeOperative?exitOperativeView():openPersonPicker()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-      My Jobs
+      <span id="operViewLabel">My Jobs</span>
     </button>
     <button class="btn btn-ghost btn-sm" id="driverBtn" onclick="toggleDriverView()" hidden style="color:#f39c12;border-color:#f39c12">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
@@ -380,9 +380,6 @@ textarea{resize:vertical;min-height:60px}
     </button>
   </div>
 </div>
-
-<!-- Operative view bar (shown when in operative view) -->
-<div id="operViewBar" hidden style="background:var(--surface);border-bottom:1px solid var(--border);padding:6px 20px;display:flex;align-items:center;font-size:13px"></div>
 
 <!-- Stats -->
 <div class="stats-bar" id="statsBar">
@@ -1384,7 +1381,11 @@ function openPersonPicker() {
 
 function exitOperativeView() {
   activeOperative = null;
-  document.getElementById('operViewBar').hidden = true;
+  const btn = document.getElementById('operViewBtn');
+  btn.style.background = '';
+  btn.style.color = '';
+  btn.style.borderColor = '';
+  document.getElementById('operViewLabel').textContent = 'My Jobs';
   render();
 }
 
@@ -1393,10 +1394,11 @@ function selectOperative(personId) {
   activeOperative = personId;
   closePanel();
   const person = people.find(p => p.id == personId);
-  const bar = document.getElementById('operViewBar');
-  bar.hidden = false;
-  bar.innerHTML = `<span style="font-weight:600;color:${person.color}">${esc(person.name)}'s View</span>
-    <button class="btn btn-ghost btn-sm" onclick="exitOperativeView()" style="margin-left:8px">← All Jobs</button>`;
+  const btn = document.getElementById('operViewBtn');
+  btn.style.background = person.color;
+  btn.style.color = '#fff';
+  btn.style.borderColor = person.color;
+  document.getElementById('operViewLabel').textContent = person.name + ' ✕';
   render();
 }
 
