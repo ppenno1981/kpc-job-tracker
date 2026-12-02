@@ -559,13 +559,11 @@ async function submitSuggestion() {
 async function loadFeedbackCounts() {
   if (!adminPin) return;
   try {
-    const counts = await api.get('/api/feedback/counts');
+    const counts = await fetch('/api/feedback/counts', { headers: { 'X-Admin-Pin': adminPin } }).then(r => r.json());
     const badge = document.getElementById('feedbackBadge');
-    const btn = document.getElementById('feedbackNavBtn');
     const n = (counts.new || 0) + (counts.planned || 0);
     badge.textContent = n;
     badge.style.display = n > 0 ? '' : 'none';
-    btn.hidden = false;
   } catch(e) {}
 }
 
@@ -606,7 +604,7 @@ async function loadFbList() {
   el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
   try {
     const url = _fbStatus === 'all' ? '/api/feedback' : `/api/feedback?status=${_fbStatus}`;
-    const rows = await api.get(url);
+    const rows = await fetch(url, { headers: { 'X-Admin-Pin': adminPin } }).then(r => r.json());
     if (!rows.length) { el.innerHTML = '<div style="color:var(--fg2);font-size:13px;padding:20px 0">No suggestions here.</div>'; return; }
     el.innerHTML = rows.map(r => `
       <div style="border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:12px">
