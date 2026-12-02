@@ -525,37 +525,47 @@ const api = {
 
 // ── To Order ──────────────────────────────────────────────────────────────
 async function openToOrder() {
-  document.getElementById('toOrderOverlay').style.display = 'flex';
+  const overlay = document.getElementById('toOrderOverlay');
+  overlay.style.display = 'flex';
   const el = document.getElementById('toOrderList');
   el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
   try {
     const rows = await api.get('/api/to-order');
     if (!rows.length) {
-      el.innerHTML = '<div style="color:var(--fg2);font-size:14px;padding:20px 0">Nothing to order — all parts are marked as ordered.</div>';
+      el.innerHTML = '<div style="color:var(--fg2);font-size:14px;padding:40px 0;text-align:center">Nothing to order — all parts are marked as ordered.</div>';
       return;
     }
     el.innerHTML = `
       <table style="width:100%;border-collapse:collapse;font-size:14px">
         <thead>
           <tr style="border-bottom:2px solid var(--border)">
-            <th style="text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Part</th>
-            <th style="text-align:center;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Jobs</th>
-            <th style="text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Breakdown</th>
+            <th style="text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Part</th>
+            <th style="text-align:center;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);white-space:nowrap">Total Qty</th>
+            <th style="text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Jobs</th>
           </tr>
         </thead>
         <tbody>
           ${rows.map(r => {
-            const breakdown = r.jobs.map(j => `${esc(j.customer)} (${esc(j.model||'')} × ${j.qty})`).join(', ');
             const totalQty = r.jobs.reduce((sum, j) => {
               const n = parseFloat(j.qty);
               return sum + (isNaN(n) ? 1 : n);
             }, 0);
+            const jobLinks = r.jobs.map(j =>
+              `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:3px 8px;margin:2px;font-size:12px">
+                <a href="#" onclick="closeToOrder();openPanel(${j.job_id});return false" style="color:var(--accent);text-decoration:none;font-weight:600">${esc(j.customer)}</a>
+                <span style="color:var(--fg3)">${esc(j.model||'')} &times; ${j.qty}</span>
+              </span>`
+            ).join('');
             return `<tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:10px 10px;font-weight:600">${esc(r.label)}${r.part_number?` <span style="font-size:11px;color:var(--fg3);font-weight:400">${esc(r.part_number)}</span>`:''}</td>
-              <td style="padding:10px 10px;text-align:center">
-                <span style="display:inline-block;min-width:32px;background:var(--accent);color:#fff;border-radius:12px;padding:2px 10px;font-weight:700;font-size:13px">${totalQty % 1 === 0 ? totalQty : totalQty.toFixed(1)}</span>
+              <td style="padding:12px 12px;vertical-align:top">
+                <div style="font-weight:600">${esc(r.label)}</div>
+                ${r.part_number ? `<div style="font-size:11px;color:var(--fg3);margin-top:2px">Part no: ${esc(r.part_number)}</div>` : ''}
+                ${r.supplier ? `<div style="font-size:11px;color:var(--fg3)">Supplier: ${esc(r.supplier)}</div>` : ''}
               </td>
-              <td style="padding:10px 10px;font-size:12px;color:var(--fg2)">${breakdown}</td>
+              <td style="padding:12px 12px;text-align:center;vertical-align:top">
+                <span style="display:inline-block;min-width:36px;background:var(--accent);color:#fff;border-radius:16px;padding:3px 12px;font-weight:700;font-size:15px">${totalQty % 1 === 0 ? totalQty : totalQty.toFixed(1)}</span>
+              </td>
+              <td style="padding:12px 12px;vertical-align:top">${jobLinks}</td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -1748,18 +1758,25 @@ function printGalvList() {
 init();
 </script>
 
-<!-- To Order modal -->
-<div id="toOrderOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:flex-start;justify-content:center;padding-top:40px" onclick="if(event.target===this)closeToOrder()">
-  <div style="background:var(--surface);border-radius:12px;width:90%;max-width:720px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)">
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border)">
+<!-- To Order full-page -->
+<div id="toOrderOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:180;flex-direction:column;overflow:hidden">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
+    <div style="display:flex;align-items:center;gap:16px">
+      <button onclick="closeToOrder()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit;display:flex;align-items:center;gap:6px">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Back
+      </button>
       <div>
-        <div style="font-weight:700;font-size:18px">Parts to Order</div>
-        <div style="font-size:12px;color:var(--fg2);margin-top:2px">Unordered parts across all active jobs — mark as ordered in each job's Ordering tab.</div>
+        <div style="font-weight:700;font-size:20px">Parts to Order</div>
+        <div style="font-size:12px;color:var(--fg2);margin-top:1px">Unordered parts across all active jobs — click a job to view it, mark parts as ordered in its Ordering tab.</div>
       </div>
-      <button onclick="closeToOrder()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--fg2)">&times;</button>
     </div>
-    <div style="flex:1;overflow-y:auto;padding:20px 24px" id="toOrderList"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
+    <button onclick="alert('Send order email — coming soon')" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 20px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:7px">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+      Send order email
+    </button>
   </div>
+  <div style="flex:1;overflow-y:auto;padding:24px 28px" id="toOrderList"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
 </div>
 
 <!-- Suggest a change button (always visible) -->
