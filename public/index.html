@@ -567,6 +567,7 @@ async function loadFeedbackCounts() {
 }
 
 let _fbStatus = 'new';
+let _fbCounts = {};
 const FB_STATUSES = [
   {key:'new', label:'New'},
   {key:'planned', label:'Planned'},
@@ -577,8 +578,15 @@ const FB_STATUSES = [
 
 function openFeedbackAdmin() {
   document.getElementById('feedbackAdminOverlay').style.display = 'flex';
-  renderFbTabs();
+  loadFbCounts();
   loadFbList();
+}
+
+async function loadFbCounts() {
+  try {
+    _fbCounts = await api.get('/api/feedback/counts');
+    renderFbTabs();
+  } catch(e) {}
 }
 
 function closeFeedbackAdmin() {
@@ -587,9 +595,12 @@ function closeFeedbackAdmin() {
 
 function renderFbTabs() {
   const el = document.getElementById('fbTabs');
-  el.innerHTML = FB_STATUSES.map(s => `
-    <button onclick="setFbStatus('${s.key}')" style="padding:10px 16px;border:none;background:none;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid ${_fbStatus===s.key?'var(--accent)':'transparent'};color:${_fbStatus===s.key?'var(--accent)':'var(--fg2)'}">${s.label}</button>
-  `).join('');
+  const total = Object.values(_fbCounts).reduce((a,b)=>a+b,0);
+  el.innerHTML = FB_STATUSES.map(s => {
+    const n = s.key === 'all' ? total : (_fbCounts[s.key] || 0);
+    const label = n > 0 ? `${s.label} <span style="font-size:11px;background:${_fbStatus===s.key?'var(--accent)':'var(--fg3)'};color:#fff;border-radius:10px;padding:1px 6px">${n}</span>` : s.label;
+    return `<button onclick="setFbStatus('${s.key}')" style="padding:10px 16px;border:none;background:none;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid ${_fbStatus===s.key?'var(--accent)':'transparent'};color:${_fbStatus===s.key?'var(--accent)':'var(--fg2)'}">${label}</button>`;
+  }).join('');
 }
 
 function setFbStatus(key) {
@@ -628,6 +639,7 @@ async function loadFbList() {
 async function setFbItemStatus(id, status) {
   try {
     await api.patch(`/api/feedback/${id}`, { status });
+    loadFbCounts();
     loadFbList();
     loadFeedbackCounts();
   } catch(e) {}
