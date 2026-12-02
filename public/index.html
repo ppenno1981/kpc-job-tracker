@@ -609,36 +609,64 @@ function setFbStatus(key) {
   loadFbList();
 }
 
+function fbStatusBadge(status) {
+  const map = {new:'#dbeafe|#1d4ed8',planned:'#fef9c3|#854d0e',done:'#dcfce7|#15803d',declined:'#f3f4f6|#374151'};
+  const [bg,fg] = (map[status]||'#f3f4f6|#374151').split('|');
+  const label = status==='declined'?'Not doing':status.charAt(0).toUpperCase()+status.slice(1);
+  return `<span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:12px;background:${bg};color:${fg}">${label}</span>`;
+}
+
 async function loadFbList() {
   const el = document.getElementById('fbList');
-  el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
+  el.innerHTML = '<div style="color:var(--fg2);font-size:13px;padding:12px 0">Loading…</div>';
   try {
     const url = _fbStatus === 'all' ? '/api/feedback' : `/api/feedback?status=${_fbStatus}`;
     const rows = await api.get(url);
-    if (!rows.length) { el.innerHTML = '<div style="color:var(--fg2);font-size:13px;padding:20px 0">No suggestions here.</div>'; return; }
-    el.innerHTML = rows.map(r => `
-      <div style="border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:12px">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-          <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--surface2);color:var(--fg2)">#${r.id}</span>
-          <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:${r.status==='new'?'#dbeafe':r.status==='planned'?'#fef9c3':r.status==='done'?'#dcfce7':'#f3f4f6'};color:${r.status==='new'?'#1d4ed8':r.status==='planned'?'#854d0e':r.status==='done'?'#15803d':'#374151'}">${r.status}</span>
-          ${r.name ? `<span style="font-size:12px;color:var(--fg2)">${r.name}</span>` : ''}
-          <span style="font-size:11px;color:var(--fg3);margin-left:auto">${new Date(r.created_at).toLocaleDateString('en-GB')}</span>
+    if (!rows.length) { el.innerHTML = '<div style="color:var(--fg2);font-size:14px;padding:24px 0">No suggestions here.</div>'; return; }
+    el.innerHTML = rows.map(r => {
+      const dt = new Date(r.created_at);
+      const dateStr = dt.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) + ', ' + dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+      return `
+      <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:16px">
+        <div style="padding:14px 18px;border-bottom:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+            <span style="font-weight:700;font-size:15px;color:var(--fg)">#${r.id}</span>
+            ${fbStatusBadge(r.status)}
+            ${r.name ? `<span style="font-size:13px;font-weight:600;color:var(--fg)">${r.name.replace(/</g,'&lt;')}</span>` : ''}
+            <span style="font-size:12px;color:var(--fg3)">· ${dateStr}</span>
+            <span style="font-size:12px;color:var(--fg3)">· on <code style="font-size:11px;background:var(--surface2);padding:1px 5px;border-radius:4px">${r.page_path}</code></span>
+          </div>
+          <div style="font-size:14px;line-height:1.6;color:var(--fg);white-space:pre-wrap">${r.message.replace(/</g,'&lt;')}</div>
+          ${r.has_screenshot ? `<div style="margin-top:12px"><img src="/api/feedback/${r.id}/screenshot" style="max-width:100%;max-height:260px;border-radius:6px;border:1px solid var(--border)"></div>` : ''}
         </div>
-        <div style="font-size:14px;margin-bottom:8px">${r.message.replace(/</g,'&lt;')}</div>
-        <div style="font-size:11px;color:var(--fg3);margin-bottom:10px">${r.page_path}</div>
-        ${r.has_screenshot ? `<div style="margin-bottom:10px"><img src="/api/feedback/${r.id}/screenshot" style="max-width:100%;max-height:200px;border-radius:6px;border:1px solid var(--border)"></div>` : ''}
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${['new','planned','done','declined'].map(s => s!==r.status ? `<button onclick="setFbItemStatus(${r.id},'${s}')" style="font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--fg);cursor:pointer;font-family:inherit">${s==='declined'?'Not doing':s.charAt(0).toUpperCase()+s.slice(1)}</button>` : '').join('')}
+        <div style="padding:14px 18px;background:var(--surface2);display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+          <div>
+            <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);display:block;margin-bottom:4px">Status</label>
+            <select id="fb-status-${r.id}" style="font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg);cursor:pointer">
+              <option value="new" ${r.status==='new'?'selected':''}>New</option>
+              <option value="planned" ${r.status==='planned'?'selected':''}>Planned</option>
+              <option value="done" ${r.status==='done'?'selected':''}>Done</option>
+              <option value="declined" ${r.status==='declined'?'selected':''}>Not doing</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:160px">
+            <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);display:block;margin-bottom:4px">What happened (optional)</label>
+            <input id="fb-reply-${r.id}" type="text" value="${(r.reply||'').replace(/"/g,'&quot;')}" placeholder="e.g. Added on 28 Nov" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg)">
+          </div>
+          <button onclick="saveFbItem(${r.id})" class="btn btn-primary" style="white-space:nowrap">Save</button>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   } catch(e) {
     el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load feedback.</div>';
   }
 }
 
-async function setFbItemStatus(id, status) {
+async function saveFbItem(id) {
+  const status = document.getElementById(`fb-status-${id}`).value;
+  const reply = document.getElementById(`fb-reply-${id}`).value;
   try {
-    await api.patch(`/api/feedback/${id}`, { status });
+    await api.patch(`/api/feedback/${id}`, { status, reply });
     loadFbCounts();
     loadFbList();
     loadFeedbackCounts();

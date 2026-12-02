@@ -384,7 +384,8 @@ if (FEEDBACK_ENABLED) {
     const where = status && status !== 'all' ? `WHERE status = $1` : '';
     const params = status && status !== 'all' ? [status] : [];
     const { rows } = await pool.query(
-      `SELECT id, name, page_path, message, screenshot_type, status, reply, created_at
+      `SELECT id, name, page_path, message, screenshot_type, status, reply, created_at,
+              (screenshot IS NOT NULL) AS has_screenshot
        FROM feedback ${where} ORDER BY created_at DESC LIMIT 200`, params
     );
     res.json(rows);
