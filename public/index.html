@@ -371,6 +371,10 @@ textarea{resize:vertical;min-height:60px}
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
       <span id="driverLabel">Driver View</span>
     </button>
+    <button id="feedbackNavBtn" hidden onclick="openFeedbackAdmin()"
+      style="display:none;align-items:center;gap:6px;padding:5px 10px;border-radius:var(--radius);border:none;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">
+      Feedback <span id="feedbackBadge" style="display:none;background:#1d4ed8;color:#fff;border-radius:10px;padding:1px 6px;font-size:11px"></span>
+    </button>
     <button class="btn btn-ghost btn-sm" id="adminBtn" onclick="toggleAdmin()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
       <span id="adminLabel">Admin</span>
@@ -478,6 +482,7 @@ let isAdmin = false;
 let showArchived = false;
 let showDriverView = false;
 let activeOperative = null; // null = admin/all view, person id = operative view
+let adminPin = null; // stored after login for API calls
 
 // ── API helpers ───────────────────────────────────────────────────────────
 const api = {
@@ -486,6 +491,150 @@ const api = {
   patch: (url, body) => fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()),
   delete: url => fetch(url,{method:'DELETE'}).then(r=>r.json()),
 };
+
+// ── Feedback / Suggest a change ───────────────────────────────────────────
+let _suggestFile = null;
+
+function openSuggestModal() {
+  document.getElementById('suggestOverlay').style.display = 'flex';
+  document.getElementById('suggestForm').style.display = '';
+  document.getElementById('suggestThanks').style.display = 'none';
+  document.getElementById('sg-name').value = '';
+  document.getElementById('sg-message').value = '';
+  document.getElementById('sg-file').value = '';
+  document.getElementById('sg-preview').style.display = 'none';
+  document.getElementById('sg-error').style.display = 'none';
+  _suggestFile = null;
+  setTimeout(()=>document.getElementById('sg-message').focus(), 50);
+}
+
+function closeSuggestModal() {
+  document.getElementById('suggestOverlay').style.display = 'none';
+  _suggestFile = null;
+}
+
+function previewSuggestFile(file) {
+  if (!file) return;
+  _suggestFile = file;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('sg-img').src = e.target.result;
+    document.getElementById('sg-preview').style.display = '';
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleSuggestPaste(e) {
+  const item = Array.from(e.clipboardData.items).find(i => i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  previewSuggestFile(item.getAsFile());
+}
+
+async function submitSuggestion() {
+  const msg = document.getElementById('sg-message').value.trim();
+  const errEl = document.getElementById('sg-error');
+  errEl.style.display = 'none';
+  if (!msg) { errEl.textContent = 'Please enter a suggestion.'; errEl.style.display = ''; return; }
+  const fd = new FormData();
+  fd.append('page_path', location.pathname + location.search);
+  fd.append('message', msg);
+  const name = document.getElementById('sg-name').value.trim();
+  if (name) fd.append('name', name);
+  if (_suggestFile) fd.append('screenshot', _suggestFile);
+  try {
+    const res = await fetch('/api/feedback', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error(await res.text());
+    const data = await res.json();
+    document.getElementById('suggestForm').style.display = 'none';
+    document.getElementById('sg-thanks-msg').textContent = `Thanks! Ticket #${data.id}`;
+    document.getElementById('suggestThanks').style.display = '';
+    if (isAdmin) loadFeedbackCounts();
+  } catch(e) {
+    errEl.textContent = 'Could not send — please try again.';
+    errEl.style.display = '';
+  }
+}
+
+async function loadFeedbackCounts() {
+  if (!adminPin) return;
+  try {
+    const counts = await api.get('/api/feedback/counts');
+    const badge = document.getElementById('feedbackBadge');
+    const btn = document.getElementById('feedbackNavBtn');
+    const n = (counts.new || 0) + (counts.planned || 0);
+    badge.textContent = n;
+    badge.style.display = n > 0 ? '' : 'none';
+    btn.hidden = false;
+  } catch(e) {}
+}
+
+let _fbStatus = 'new';
+const FB_STATUSES = [
+  {key:'new', label:'New'},
+  {key:'planned', label:'Planned'},
+  {key:'done', label:'Done'},
+  {key:'declined', label:'Not doing'},
+  {key:'all', label:'All'},
+];
+
+function openFeedbackAdmin() {
+  document.getElementById('feedbackAdminOverlay').style.display = 'flex';
+  renderFbTabs();
+  loadFbList();
+}
+
+function closeFeedbackAdmin() {
+  document.getElementById('feedbackAdminOverlay').style.display = 'none';
+}
+
+function renderFbTabs() {
+  const el = document.getElementById('fbTabs');
+  el.innerHTML = FB_STATUSES.map(s => `
+    <button onclick="setFbStatus('${s.key}')" style="padding:10px 16px;border:none;background:none;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid ${_fbStatus===s.key?'var(--accent)':'transparent'};color:${_fbStatus===s.key?'var(--accent)':'var(--fg2)'}">${s.label}</button>
+  `).join('');
+}
+
+function setFbStatus(key) {
+  _fbStatus = key;
+  renderFbTabs();
+  loadFbList();
+}
+
+async function loadFbList() {
+  const el = document.getElementById('fbList');
+  el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
+  try {
+    const url = _fbStatus === 'all' ? '/api/feedback' : `/api/feedback?status=${_fbStatus}`;
+    const rows = await api.get(url);
+    if (!rows.length) { el.innerHTML = '<div style="color:var(--fg2);font-size:13px;padding:20px 0">No suggestions here.</div>'; return; }
+    el.innerHTML = rows.map(r => `
+      <div style="border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:12px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--surface2);color:var(--fg2)">#${r.id}</span>
+          <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:${r.status==='new'?'#dbeafe':r.status==='planned'?'#fef9c3':r.status==='done'?'#dcfce7':'#f3f4f6'};color:${r.status==='new'?'#1d4ed8':r.status==='planned'?'#854d0e':r.status==='done'?'#15803d':'#374151'}">${r.status}</span>
+          ${r.name ? `<span style="font-size:12px;color:var(--fg2)">${r.name}</span>` : ''}
+          <span style="font-size:11px;color:var(--fg3);margin-left:auto">${new Date(r.created_at).toLocaleDateString('en-GB')}</span>
+        </div>
+        <div style="font-size:14px;margin-bottom:8px">${r.message.replace(/</g,'&lt;')}</div>
+        <div style="font-size:11px;color:var(--fg3);margin-bottom:10px">${r.page_path}</div>
+        ${r.has_screenshot ? `<div style="margin-bottom:10px"><img src="/api/feedback/${r.id}/screenshot?pin=${encodeURIComponent(adminPin)}" style="max-width:100%;max-height:200px;border-radius:6px;border:1px solid var(--border)"></div>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${['new','planned','done','declined'].map(s => s!==r.status ? `<button onclick="setFbItemStatus(${r.id},'${s}')" style="font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--fg);cursor:pointer;font-family:inherit">${s==='declined'?'Not doing':s.charAt(0).toUpperCase()+s.slice(1)}</button>` : '').join('')}
+        </div>
+      </div>`).join('');
+  } catch(e) {
+    el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load feedback.</div>';
+  }
+}
+
+async function setFbItemStatus(id, status) {
+  try {
+    await fetch(`/api/feedback/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json','X-Admin-Pin':adminPin}, body:JSON.stringify({status}) });
+    loadFbList();
+    loadFeedbackCounts();
+  } catch(e) {}
+}
 
 // ── Init ──────────────────────────────────────────────────────────────────
 async function init() {
@@ -1178,12 +1327,14 @@ async function renderSchedule() {
 function toggleAdmin() {
   if (isAdmin) {
     isAdmin = false;
+    adminPin = null;
     if (showDriverView) { showDriverView = false; document.getElementById('driverLabel').textContent = 'Driver View'; }
     document.getElementById('adminLabel').textContent = 'Admin';
     document.getElementById('adminBtn').style.background = '';
     document.getElementById('driverBtn').hidden = true;
     document.getElementById('driverBtn').style.background = '';
     document.getElementById('driverBtn').style.color = '#f39c12';
+    document.getElementById('feedbackNavBtn').hidden = true;
     render();
     if (activeJobId) refreshPanel(activeJobId);
     toast('Admin mode off');
@@ -1199,10 +1350,13 @@ async function verifyAdmin() {
   const { ok } = await api.post('/api/admin/verify', { pin });
   if (ok) {
     isAdmin = true;
+    adminPin = pin;
     document.getElementById('adminModal').hidden = true;
     document.getElementById('adminLabel').textContent = 'Admin ✓';
     document.getElementById('adminBtn').style.background = 'rgba(255,255,255,.25)';
     document.getElementById('driverBtn').hidden = false;
+    document.getElementById('feedbackNavBtn').hidden = false;
+    loadFeedbackCounts();
     render();
     if (activeJobId) refreshPanel(activeJobId);
     toast('Admin mode on');
@@ -1477,6 +1631,64 @@ function printGalvList() {
 
 init();
 </script>
+
+<!-- Suggest a change button (always visible) -->
+<button id="suggestBtn" onclick="openSuggestModal()"
+  style="position:fixed;bottom:24px;right:24px;z-index:150;background:var(--accent);color:#fff;border:none;border-radius:24px;padding:10px 18px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.2);transition:box-shadow .15s"
+  onmouseenter="this.style.boxShadow='0 6px 24px rgba(0,0,0,.3)'" onmouseleave="this.style.boxShadow='0 4px 16px rgba(0,0,0,.2)'"
+  aria-label="Suggest a change">
+  💬 Suggest a change
+</button>
+
+<!-- Suggest a change modal -->
+<div id="suggestOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:center;justify-content:center" onclick="if(event.target===this)closeSuggestModal()">
+  <div id="suggestBox" style="background:var(--surface);border-radius:12px;padding:28px;width:90%;max-width:480px;box-shadow:0 20px 60px rgba(0,0,0,.3)" onpaste="handleSuggestPaste(event)">
+    <div style="font-weight:700;font-size:18px;margin-bottom:4px">Suggest a change</div>
+    <div style="font-size:13px;color:var(--fg2);margin-bottom:20px">What would make this page better, or what isn't working? It goes to the team building the system, with a note of the page you're on.</div>
+    <div id="suggestForm">
+      <div style="margin-bottom:12px">
+        <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);display:block;margin-bottom:4px">Your name (optional)</label>
+        <input id="sg-name" type="text" placeholder="e.g. Kris" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);color:var(--fg)">
+      </div>
+      <div style="margin-bottom:12px">
+        <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);display:block;margin-bottom:4px">Your suggestion *</label>
+        <textarea id="sg-message" placeholder="Describe what you'd like changed or what isn't working…" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2);color:var(--fg);min-height:100px;resize:vertical" maxlength="5000"></textarea>
+      </div>
+      <div style="margin-bottom:16px">
+        <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);display:block;margin-bottom:4px">Screenshot (optional)</label>
+        <div style="font-size:11px;color:var(--fg3);margin-bottom:6px">Paste one straight in here (Ctrl+V), or choose a file.</div>
+        <input id="sg-file" type="file" accept="image/png,image/jpeg,image/webp" style="font-size:13px" onchange="previewSuggestFile(this.files[0])">
+        <div id="sg-preview" style="margin-top:8px;display:none"><img id="sg-img" style="max-width:100%;max-height:160px;border-radius:6px;border:1px solid var(--border)"></div>
+      </div>
+      <div id="sg-error" style="color:var(--danger);font-size:13px;margin-bottom:10px;display:none"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-secondary" onclick="closeSuggestModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="submitSuggestion()">Send suggestion</button>
+      </div>
+    </div>
+    <div id="suggestThanks" style="display:none;text-align:center;padding:20px 0">
+      <div style="font-size:32px;margin-bottom:12px">✅</div>
+      <div style="font-weight:700;font-size:16px;margin-bottom:8px" id="sg-thanks-msg"></div>
+      <div style="font-size:13px;color:var(--fg2);margin-bottom:20px">Quote the number if you ask about it. Changes are made in batches, so it may take a few days to appear.</div>
+      <button class="btn btn-secondary" onclick="closeSuggestModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Feedback admin modal -->
+<div id="feedbackAdminOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:flex-start;justify-content:center;padding-top:40px" onclick="if(event.target===this)closeFeedbackAdmin()">
+  <div style="background:var(--surface);border-radius:12px;width:90%;max-width:720px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid var(--border)">
+      <div>
+        <div style="font-weight:700;font-size:18px">Feedback</div>
+        <div style="font-size:12px;color:var(--fg2);margin-top:2px">Suggestions sent with the "Suggest a change" button. Each has a ticket number to refer to it by.</div>
+      </div>
+      <button onclick="closeFeedbackAdmin()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--fg2)">&times;</button>
+    </div>
+    <div style="display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 24px" id="fbTabs"></div>
+    <div style="flex:1;overflow-y:auto;padding:20px 24px" id="fbList"><div class="loader">Loading…</div></div>
+  </div>
+</div>
 
 <!-- Person picker overlay -->
 <div id="personPickerOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:center;justify-content:center">

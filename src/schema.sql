@@ -117,6 +117,25 @@ CREATE TABLE IF NOT EXISTS galv_sends (
   items JSONB NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS feedback (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT,
+  page_path TEXT NOT NULL,
+  message TEXT NOT NULL CHECK (char_length(message) BETWEEN 1 AND 5000),
+  screenshot_type TEXT CHECK (screenshot_type IN ('image/png','image/jpeg','image/webp')),
+  screenshot BYTEA CHECK (octet_length(screenshot) <= 4194304),
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','planned','done','declined')),
+  reply TEXT CHECK (char_length(reply) <= 2000),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'feedback_status_created') THEN
+    CREATE INDEX feedback_status_created ON feedback (status, created_at DESC);
+  END IF;
+END $$;
+
 -- Auto-update updated_at
 CREATE OR REPLACE FUNCTION update_updated_at()
 RETURNS TRIGGER AS $$

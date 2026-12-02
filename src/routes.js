@@ -336,4 +336,98 @@ router.get('/api/galv/sends', async (req, res) => {
   res.json(rows);
 });
 
+// ── Feedback ──────────────────────────────────────────────────────────────
+const FEEDBACK_ENABLED = process.env.FEEDBACK_ENABLED !== 'false';
+const multer = require('multer');
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 } });
+
+function checkAdminPin(req) {
+  return req.headers['x-admin-pin'] === (process.env.ADMIN_PIN || '1234');
+}
+
+function detectImageType(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
+  if (buf.slice(0,4).toString() === 'RIFF' && buf.slice(8,12).toString() === 'WEBP') return 'image/webp';
+  return null;
+}
+
+if (FEEDBACK_ENABLED) {
+  router.post('/api/feedback', upload.single('screenshot'), async (req, res) => {
+    if (!FEEDBACK_ENABLED) return res.status(404).json({ error: 'Not found' });
+    let { message, page_path, name } = req.body;
+    message = (message || '').trim();
+    if (!message || message.length > 5000) return res.status(400).json({ error: 'Say what you\'d like changed (max 5,000 characters).' });
+    page_path = (page_path || '/').trim().slice(0, 300);
+    if (!page_path.startsWith('/') || page_path.startsWith('//')) page_path = '/';
+
+    let screenshot = null, screenshot_type = null;
+    if (req.file) {
+      const type = detectImageType(req.file.buffer);
+      if (!type) return res.status(400).json({ error: 'That file isn\'t a recognised image. Please use PNG, JPG or WebP.' });
+      if (req.file.size > 4 * 1024 * 1024) return res.status(400).json({ error: 'That picture is over 4 MB. Send a smaller screenshot.' });
+      screenshot = req.file.buffer;
+      screenshot_type = type;
+    }
+
+    const { rows } = await pool.query(
+      `INSERT INTO feedback (name, page_path, message, screenshot_type, screenshot)
+       VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+      [name||null, page_path, message, screenshot_type, screenshot]
+    );
+    res.json({ id: rows[0].id });
+  });
+
+  router.get('/api/feedback', async (req, res) => {
+    if (!checkAdminPin(req)) return res.status(403).json({ error: 'Forbidden' });
+    const status = req.query.status;
+    const where = status && status !== 'all' ? `WHERE status = $1` : '';
+    const params = status && status !== 'all' ? [status] : [];
+    const { rows } = await pool.query(
+      `SELECT id, name, page_path, message, screenshot_type, status, reply, created_at
+       FROM feedback ${where} ORDER BY created_at DESC LIMIT 200`, params
+    );
+    res.json(rows);
+  });
+
+  router.get('/api/feedback/counts', async (req, res) => {
+    if (!checkAdminPin(req)) return res.status(403).json({ error: 'Forbidden' });
+    const { rows } = await pool.query(`SELECT status, count(*) FROM feedback GROUP BY status`);
+    const counts = {};
+    rows.forEach(r => counts[r.status] = parseInt(r.count));
+    res.json(counts);
+  });
+
+  router.patch('/api/feedback/:id', async (req, res) => {
+    if (!checkAdminPin(req)) return res.status(403).json({ error: 'Forbidden' });
+    const { status, reply } = req.body;
+    const valid = ['new','planned','done','declined'];
+    if (status && !valid.includes(status)) return res.status(400).json({ error: 'Invalid status' });
+    const updates = [], vals = [];
+    let i = 1;
+    if (status) { updates.push(`status=$${i++}`); vals.push(status); }
+    if (reply !== undefined) { updates.push(`reply=$${i++}`); vals.push(reply.slice(0,2000)||null); }
+    updates.push(`updated_at=NOW()`);
+    vals.push(req.params.id);
+    await pool.query(`UPDATE feedback SET ${updates.join(',')} WHERE id=$${i}`, vals);
+    res.json({ ok: true });
+  });
+
+  router.get('/api/feedback/:id/screenshot', async (req, res) => {
+    const pinOk = checkAdminPin(req) || (req.query.pin && req.query.pin === (process.env.ADMIN_PIN || '1234'));
+    if (!pinOk) return res.status(403).json({ error: 'Forbidden' });
+    if (!/^\d+$/.test(req.params.id)) return res.status(400).end();
+    const { rows } = await pool.query('SELECT screenshot, screenshot_type FROM feedback WHERE id=$1', [req.params.id]);
+    if (!rows.length || !rows[0].screenshot) return res.status(404).end();
+    res.set({
+      'Content-Type': rows[0].screenshot_type,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'",
+      'Cache-Control': 'private',
+    });
+    res.send(rows[0].screenshot);
+  });
+}
+
 module.exports = router;
