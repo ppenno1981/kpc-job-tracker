@@ -607,38 +607,25 @@ function makeCard(job, stage) {
 // ── Panel ─────────────────────────────────────────────────────────────────
 async function openPanel(id) {
   activeJobId = id;
-  if (activeOperative) { openOperativeJobOverlay(id); return; }
   closeTeam();
   document.getElementById('detailPanel').hidden = false;
   document.getElementById('panelBody').innerHTML = '<div class="loader">Loading…</div>';
   const job = await api.get(`/api/jobs/${id}`);
-  renderPanel(job);
+  if (activeOperative) { renderOperativePanel(job); } else { renderPanel(job); }
 }
 
-async function openOperativeJobOverlay(id) {
-  const overlay = document.getElementById('operJobOverlay');
-  const body = document.getElementById('operJobBody');
-  body.innerHTML = '<div class="loader">Loading…</div>';
-  overlay.style.display = 'flex';
-  const job = await api.get(`/api/jobs/${id}`);
-  renderOperativeJobOverlay(job);
-}
-
-function renderOperativeJobOverlay(job) {
-  const body = document.getElementById('operJobBody');
+function renderOperativePanel(job) {
   const stage = STAGES.find(s => s.id === job.stage);
   const stageTasks = (job.tasks||[]).filter(t => t.stage === job.stage);
   const done = stageTasks.filter(t=>t.done).length;
 
-  let html = `
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px">
-      <div>
-        <div style="font-size:11px;color:var(--fg3);font-weight:600;margin-bottom:2px">JOB #${String(job.id).padStart(3,'0')}</div>
-        <div style="font-weight:700;font-size:17px;margin-bottom:2px">${esc(job.customer_name)}</div>
-        <div style="font-size:13px;color:var(--fg2)">${esc(job.trailer_type||'')}${job.spec?' · '+esc(job.spec):''}</div>
-      </div>
-      <span style="font-size:12px;padding:4px 10px;border-radius:12px;background:${stage?.color}22;color:${stage?.color};font-weight:600">${stage?.label||job.stage}</span>
-    </div>`;
+  document.getElementById('panelTitle').textContent = `JOB #${String(job.id).padStart(3,'0')} · ${job.customer_name}`;
+  document.getElementById('panelSub').textContent = `${job.trailer_type||''}${job.spec?' · '+job.spec:''}`;
+
+  let html = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+    <span style="font-size:12px;padding:4px 10px;border-radius:12px;background:${stage?.color}22;color:${stage?.color};font-weight:600">${stage?.label||job.stage}</span>
+    ${job.due_date?`<span style="font-size:12px;color:${new Date(job.due_date)<new Date()?'var(--danger)':'var(--fg3)'}">${new Date(job.due_date)<new Date()?'⚠ Overdue · ':''}Due ${fmtDate(job.due_date)}</span>`:''}
+  </div>`;
 
   if (stageTasks.length) {
     html += `<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:${stage?.color};margin-bottom:10px">${stage?.label} Tasks (${done}/${stageTasks.length})</div>
@@ -657,15 +644,11 @@ function renderOperativeJobOverlay(job) {
 
   if (job.notes) {
     html += `<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3);margin-bottom:6px">Notes</div>
-    <div style="font-size:13px;color:var(--fg2);line-height:1.6;padding:12px;background:var(--surface2);border-radius:var(--radius);margin-bottom:16px">${esc(job.notes)}</div>`;
+    <div style="font-size:13px;color:var(--fg2);line-height:1.6;padding:12px;background:var(--surface2);border-radius:var(--radius)">${esc(job.notes)}</div>`;
   }
 
-  if (job.due_date) {
-    const isOverdue = new Date(job.due_date) < new Date();
-    html += `<div style="font-size:13px;color:${isOverdue?'var(--danger)':'var(--fg2)'};margin-bottom:16px">${isOverdue?'⚠ Overdue · ':''}Due ${fmtDate(job.due_date)}</div>`;
-  }
-
-  body.innerHTML = html;
+  document.getElementById('panelBody').innerHTML = html;
+  document.getElementById('panelFooter').innerHTML = '';
 }
 
 async function toggleOperativeTask(taskId, checked, jobId) {
@@ -677,11 +660,6 @@ async function toggleOperativeTask(taskId, checked, jobId) {
     if (span) span.style.cssText = `font-size:14px;font-weight:500;${checked?'text-decoration:line-through;opacity:.5':''}`;
   }
   loadJobs();
-}
-
-function closeOperativeJobOverlay() {
-  document.getElementById('operJobOverlay').style.display = 'none';
-  activeJobId = null;
 }
 
 function closePanel() {
@@ -1492,17 +1470,6 @@ function printGalvList() {
 
 init();
 </script>
-
-<!-- Operative job overlay -->
-<div id="operJobOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:flex-end;justify-content:center" onclick="if(event.target===this)closeOperativeJobOverlay()">
-  <div style="background:var(--surface);border-radius:12px 12px 0 0;padding:24px;width:100%;max-width:560px;max-height:85vh;overflow-y:auto;box-shadow:0 -8px 40px rgba(0,0,0,.25)">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
-      <div style="font-weight:700;font-size:15px">Job Details</div>
-      <button onclick="closeOperativeJobOverlay()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--fg2);line-height:1;padding:0 4px">&times;</button>
-    </div>
-    <div id="operJobBody"></div>
-  </div>
-</div>
 
 <!-- Person picker overlay -->
 <div id="personPickerOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:center;justify-content:center">
