@@ -147,6 +147,15 @@ router.get('/api/people', async (req, res) => {
   res.json(rows);
 });
 
+// Operatives and drivers never receive money details.
+const MONEY_FIELDS = ['price', 'deposit_amount', 'deposit_paid', 'balance_paid'];
+const isAdminReq = req => req.user && req.user.role === 'admin';
+function stripMoney(job) {
+  const out = { ...job };
+  for (const f of MONEY_FIELDS) delete out[f];
+  return out;
+}
+
 // ── Jobs list ─────────────────────────────────────────────────────────────
 router.get('/api/jobs', async (req, res) => {
   const archived = req.query.archived === '1';
@@ -164,7 +173,7 @@ router.get('/api/jobs', async (req, res) => {
     WHERE j.archived = $1
     ORDER BY j.created_at DESC
   `, [archived]);
-  res.json(rows);
+  res.json(isAdminReq(req) ? rows : rows.map(stripMoney));
 });
 
 // ── Single job ────────────────────────────────────────────────────────────
@@ -191,13 +200,20 @@ router.get('/api/jobs/:id', async (req, res) => {
     [req.params.id]
   );
 
-  res.json({ ...rows[0], tasks: tasks.rows, activity: activity.rows, parts: parts.rows });
+  const admin = isAdminReq(req);
+  res.json({
+    ...(admin ? rows[0] : stripMoney(rows[0])),
+    tasks: tasks.rows,
+    activity: admin ? activity.rows : activity.rows.filter(a => !a.text.includes('£')),
+    parts: parts.rows,
+  });
 });
 
 // ── Create job ────────────────────────────────────────────────────────────
 router.post('/api/jobs', async (req, res) => {
   const { customer_name, customer_phone, customer_email, trailer_type, model, spec, notes,
-          price, deposit_amount, deposit_paid, assigned_to, due_date } = req.body;
+          assigned_to, due_date } = req.body;
+  const { price, deposit_amount, deposit_paid } = isAdminReq(req) ? req.body : {};
 
   const { rows } = await pool.query(`
     INSERT INTO jobs (customer_name, customer_phone, customer_email, trailer_type, model, spec,
@@ -247,6 +263,9 @@ router.patch('/api/jobs/:id', async (req, res) => {
   const allowed = ['customer_name','customer_phone','customer_email','customer_address',
     'trailer_type','model','spec','notes','extras','chassis_number','price','deposit_amount',
     'deposit_paid','balance_paid','stage','assigned_to','due_date','fitting_date','fab_date','archived'];
+  if (!isAdminReq(req) && MONEY_FIELDS.some(f => f in req.body)) {
+    return res.status(403).json({ error: 'Only admins can change prices.' });
+  }
   const updates = [];
   const vals = [];
   let i = 1;

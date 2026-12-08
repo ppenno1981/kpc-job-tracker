@@ -309,6 +309,7 @@ textarea{resize:vertical;min-height:60px}
         <div class="form-group"><label>Target Completion</label><input id="n-due" type="date"></div>
       </div>
 
+      <div id="n-financials">
       <div class="section-h">Financials</div>
       <div class="form-row">
         <div class="form-group"><label>Total Price (£)</label><input id="n-price" type="number" min="0" step="1" placeholder="0"></div>
@@ -318,6 +319,7 @@ textarea{resize:vertical;min-height:60px}
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500">
           <input type="checkbox" id="n-deposited" style="width:15px;height:15px;accent-color:var(--accent)"> Deposit has been received
         </label>
+      </div>
       </div>
 
     </div>
@@ -1652,6 +1654,7 @@ function applyRole() {
   document.getElementById('driverBtn').hidden = !(isAdmin || role === 'driver');
   document.getElementById('teamBtn').hidden = role !== 'admin';
   document.getElementById('operViewBtn').hidden = role === 'driver';
+  document.getElementById('n-financials').hidden = !isAdmin;
 }
 
 async function startApp(user) {
