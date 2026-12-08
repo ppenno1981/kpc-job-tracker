@@ -102,8 +102,7 @@ const router = express.Router();
 
 router.get('/api/auth/me', async (req, res) => {
   if (req.user) return res.json({ user: publicUser(req.user) });
-  const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM users');
-  res.status(401).json({ user: null, needs_setup: rows[0].n === 0 });
+  res.status(401).json({ user: null });
 });
 
 router.post('/api/auth/login', async (req, res) => {
@@ -122,25 +121,6 @@ router.post('/api/auth/logout', async (req, res) => {
   if (token) await pool.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
   setSessionCookie(res, '', 0);
   res.json({ ok: true });
-});
-
-// First admin account. Only works while there are no users, and needs ADMIN_PIN.
-router.post('/api/auth/setup', async (req, res) => {
-  if (tooManyFailures(req.ip)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
-  const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM users');
-  if (rows[0].n > 0) return res.status(409).json({ error: 'Setup is already done. Log in instead.' });
-  if (String(req.body.pin || '') !== (process.env.ADMIN_PIN || '1234')) {
-    recordFailure(req.ip);
-    return res.status(403).json({ error: 'Wrong admin PIN.' });
-  }
-  const v = validateNewUser(req.body, { requirePassword: true });
-  if (v.error) return res.status(400).json({ error: v.error });
-  const { rows: created } = await pool.query(
-    `INSERT INTO users (username, display_name, password_hash, role) VALUES ($1,$2,$3,'admin') RETURNING *`,
-    [v.username, v.display_name, await hashPassword(v.password)]
-  );
-  await startSession(res, created[0].id);
-  res.json({ user: publicUser(created[0]) });
 });
 
 router.post('/api/auth/password', requireLogin, async (req, res) => {
@@ -208,4 +188,24 @@ router.patch('/api/users/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-module.exports = { router, loadUser, requireLogin, requireAdmin };
+// Creates the first admin from ADMIN_USERNAME / ADMIN_PASSWORD when no admin exists yet.
+async function ensureFirstAdmin() {
+  const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM users WHERE role = 'admin'`);
+  if (rows[0].n > 0) return;
+  const v = validateNewUser({
+    username: process.env.ADMIN_USERNAME,
+    display_name: process.env.ADMIN_NAME || process.env.ADMIN_USERNAME,
+    password: process.env.ADMIN_PASSWORD,
+  }, { requirePassword: true });
+  if (v.error) {
+    console.warn(`No admin account yet. Set ADMIN_USERNAME and ADMIN_PASSWORD to create one (${v.error})`);
+    return;
+  }
+  await pool.query(
+    `INSERT INTO users (username, display_name, password_hash, role) VALUES ($1,$2,$3,'admin')
+     ON CONFLICT (username) DO UPDATE SET role = 'admin', active = true, password_hash = EXCLUDED.password_hash`,
+    [v.username, v.display_name, await hashPassword(v.password)]);
+  console.log(`Created admin account "${v.username}"`);
+}
+
+module.exports = { router, loadUser, requireLogin, requireAdmin, ensureFirstAdmin };

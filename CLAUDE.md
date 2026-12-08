@@ -32,8 +32,9 @@ route except `/api/auth/*` requires a login, and admin-only routes use
 their jobs), `driver` (lands on Driver View). Admins manage accounts via the
 Users button.
 
-`ADMIN_PIN` (Railway env var, default `1234`) is now only used once: to create
-the first admin account when the `users` table is empty.
+The first admin is created at startup from the Railway env vars
+`ADMIN_USERNAME` and `ADMIN_PASSWORD` (optional `ADMIN_NAME`), only while no
+admin exists. Changing them later does nothing; reset passwords in the Users screen.
 
 ## Stock
 

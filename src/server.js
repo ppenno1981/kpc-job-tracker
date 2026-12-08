@@ -31,10 +31,10 @@ app.use((err, req, res, next) => {
 async function initDb() {
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(schema);
+  await auth.ensureFirstAdmin();
   console.log('Database ready');
 }
 
-app.listen(PORT, async () => {
-  await initDb();
-  console.log(`KPC Job Tracker running on port ${PORT}`);
-});
+initDb()
+  .then(() => app.listen(PORT, () => console.log(`KPC Job Tracker running on port ${PORT}`)))
+  .catch(err => { console.error('Database setup failed', err); process.exit(1); });

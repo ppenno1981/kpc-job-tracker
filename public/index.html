@@ -345,16 +345,6 @@ textarea{resize:vertical;min-height:60px}
       <div id="li-err" style="color:var(--danger);font-size:13px;min-height:18px;margin-bottom:8px"></div>
       <button class="btn btn-primary" style="width:100%;justify-content:center" type="submit">Log in</button>
     </form>
-    <form id="setupForm" onsubmit="doSetup(event)" style="display:none">
-      <div style="font-weight:700;font-size:18px;margin-bottom:4px;text-align:center">Create the first admin</div>
-      <div style="font-size:12px;color:var(--fg2);margin-bottom:16px;text-align:center">No accounts exist yet. Enter the current admin PIN to set up your admin login.</div>
-      <div class="form-group"><label for="su-name">Your name</label><input id="su-name" autocomplete="name" required></div>
-      <div class="form-group"><label for="su-user">Username</label><input id="su-user" autocomplete="username" autocapitalize="none" required></div>
-      <div class="form-group"><label for="su-pass">Password (8+ characters)</label><input id="su-pass" type="password" autocomplete="new-password" minlength="8" required></div>
-      <div class="form-group"><label for="su-pin">Admin PIN</label><input id="su-pin" type="password" autocomplete="off" required></div>
-      <div id="su-err" style="color:var(--danger);font-size:13px;min-height:18px;margin-bottom:8px"></div>
-      <button class="btn btn-primary" style="width:100%;justify-content:center" type="submit">Create admin account</button>
-    </form>
   </div>
 </div>
 
@@ -1038,7 +1028,7 @@ async function saveFbItem(id) {
 async function init() {
   const r = await fetch('/api/auth/me');
   const d = await r.json();
-  if (!r.ok) return showLogin(d.needs_setup);
+  if (!r.ok) return showLogin();
   startApp(d.user);
 }
 
@@ -1746,12 +1736,10 @@ async function renderSchedule() {
 }
 
 // ── Admin ─────────────────────────────────────────────────────────────────
-function showLogin(needsSetup) {
+function showLogin() {
   currentUser = null;
   document.getElementById('loginScreen').style.display = 'flex';
-  document.getElementById('loginForm').style.display = needsSetup ? 'none' : '';
-  document.getElementById('setupForm').style.display = needsSetup ? '' : 'none';
-  setTimeout(() => document.getElementById(needsSetup ? 'su-name' : 'li-user').focus(), 50);
+  setTimeout(() => document.getElementById('li-user').focus(), 50);
 }
 
 async function doLogin(e) {
@@ -1765,21 +1753,6 @@ async function doLogin(e) {
   const d = await r.json();
   if (!r.ok) { err.textContent = d.error || 'Could not log in.'; document.getElementById('li-pass').select(); return; }
   document.getElementById('li-pass').value = '';
-  startApp(d.user);
-}
-
-async function doSetup(e) {
-  e.preventDefault();
-  const err = document.getElementById('su-err');
-  err.textContent = '';
-  const r = await fetch('/api/auth/setup', jsonOpts('POST', {
-    display_name: document.getElementById('su-name').value,
-    username: document.getElementById('su-user').value,
-    password: document.getElementById('su-pass').value,
-    pin: document.getElementById('su-pin').value,
-  }));
-  const d = await r.json();
-  if (!r.ok) { err.textContent = d.error || 'Could not create the account.'; return; }
   startApp(d.user);
 }
 
