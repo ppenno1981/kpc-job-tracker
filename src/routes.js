@@ -355,6 +355,42 @@ router.get('/api/to-order', async (req, res) => {
   res.json(rows);
 });
 
+router.get('/api/dashboard', async (req, res) => {
+  const [stageRes, overdueRes, toOrderRes, recentRes] = await Promise.all([
+    pool.query(`
+      SELECT stage, COUNT(*) AS count
+      FROM jobs WHERE archived = false AND stage != 'done'
+      GROUP BY stage
+    `),
+    pool.query(`
+      SELECT id, customer_name, trailer_type, model, stage, due_date
+      FROM jobs
+      WHERE archived = false AND stage != 'done'
+        AND due_date < CURRENT_DATE
+      ORDER BY due_date ASC
+      LIMIT 10
+    `),
+    pool.query(`
+      SELECT COUNT(DISTINCT jp.label) AS part_types,
+             COUNT(*) AS total_lines
+      FROM job_parts jp
+      JOIN jobs j ON j.id = jp.job_id
+      WHERE jp.ordered = false AND j.archived = false AND j.stage != 'done'
+    `),
+    pool.query(`
+      SELECT id, customer_name, trailer_type, model, stage, created_at
+      FROM jobs WHERE archived = false
+      ORDER BY created_at DESC LIMIT 5
+    `)
+  ]);
+  res.json({
+    stages: stageRes.rows,
+    overdue: overdueRes.rows,
+    to_order: toOrderRes.rows[0],
+    recent: recentRes.rows,
+  });
+});
+
 // Boxxa model list (for new job form)
 router.get('/api/boxxa-models', (req, res) => {
   res.json(Object.keys(BOXXA_BOM).map(code => ({

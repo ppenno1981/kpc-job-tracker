@@ -378,6 +378,10 @@ textarea{resize:vertical;min-height:60px}
     <div><div>KPC Engineering</div><div class="header-sub">Job Tracker</div></div>
   </div>
   <div class="header-actions">
+    <button class="btn btn-ghost btn-sm" id="dashBtn" onclick="toggleDashboard()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      Dashboard
+    </button>
     <button class="btn btn-ghost btn-sm" onclick="toggleSchedule()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
       Schedule
@@ -577,6 +581,110 @@ async function openToOrder() {
 
 function closeToOrder() {
   document.getElementById('toOrderOverlay').style.display = 'none';
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────
+let showDashboard = false;
+
+function toggleDashboard() {
+  showDashboard = !showDashboard;
+  document.getElementById('dashOverlay').style.display = showDashboard ? 'flex' : 'none';
+  document.getElementById('dashBtn').style.fontWeight = showDashboard ? '700' : '';
+  if (showDashboard) { closePanel(); renderDashboard(); }
+}
+
+function closeDashboard() {
+  showDashboard = false;
+  document.getElementById('dashOverlay').style.display = 'none';
+  document.getElementById('dashBtn').style.fontWeight = '';
+}
+
+async function renderDashboard() {
+  const el = document.getElementById('dashContent');
+  el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
+  try {
+    const d = await api.get('/api/dashboard');
+    const STAGE_LABELS = { quote:'Quote',fab:'Fabrication',galv:'Galvanising',order:'Ordering',fit:'Fitting',ready:'Ready',delivery:'Out for Delivery',done:'Done' };
+    const STAGE_COLORS = { quote:'#64748b',fab:'#3b82f6',galv:'#8b5cf6',order:'#f59e0b',fit:'#10b981',ready:'#22c55e',delivery:'#06b6d4',done:'#6b7280' };
+    const stageMap = {};
+    d.stages.forEach(s => stageMap[s.stage] = parseInt(s.count));
+    const totalActive = Object.values(stageMap).reduce((a,b)=>a+b,0);
+    const toOrderParts = parseInt(d.to_order?.part_types||0);
+
+    el.innerHTML = `
+      <!-- Metric tiles -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:28px">
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)">Active Jobs</div>
+          <div style="font-size:36px;font-weight:800;line-height:1.2;margin-top:4px">${totalActive}</div>
+        </div>
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px;cursor:pointer" onclick="closeDashboard();openToOrder()">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)">Parts to Order</div>
+          <div style="font-size:36px;font-weight:800;line-height:1.2;margin-top:4px;color:${toOrderParts>0?'var(--warn)':'var(--success)'}">${toOrderParts}</div>
+          <div style="font-size:11px;color:var(--fg3);margin-top:2px">part types → View</div>
+        </div>
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px;${d.overdue.length?'border-color:#ef4444;'}">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)">Overdue</div>
+          <div style="font-size:36px;font-weight:800;line-height:1.2;margin-top:4px;color:${d.overdue.length?'var(--danger)':'var(--success)'}">${d.overdue.length}</div>
+          <div style="font-size:11px;color:var(--fg3);margin-top:2px">jobs past due date</div>
+        </div>
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)">In Fabrication</div>
+          <div style="font-size:36px;font-weight:800;line-height:1.2;margin-top:4px;color:#3b82f6">${stageMap['fab']||0}</div>
+          <div style="font-size:11px;color:var(--fg3);margin-top:2px">jobs on the shop floor</div>
+        </div>
+      </div>
+
+      <!-- Jobs by stage bar -->
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 24px;margin-bottom:24px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:14px">Jobs by Stage</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          ${['quote','fab','galv','order','fit','ready','delivery'].map(s => {
+            const n = stageMap[s]||0;
+            return `<div style="text-align:center;min-width:60px">
+              <div style="height:${Math.max(4, Math.round((n/(totalActive||1))*80))}px;background:${STAGE_COLORS[s]};border-radius:4px 4px 0 0;min-height:4px"></div>
+              <div style="font-size:18px;font-weight:700;margin-top:4px">${n}</div>
+              <div style="font-size:10px;color:var(--fg3)">${STAGE_LABELS[s]}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <!-- Overdue jobs -->
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 24px">
+          <div style="font-size:13px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px">
+            <span style="color:var(--danger)">⚠</span> Overdue Jobs
+          </div>
+          ${d.overdue.length ? d.overdue.map(j => `
+            <div onclick="closeDashboard();openPanel(${j.id})" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">
+              <div>
+                <div style="font-size:13px;font-weight:600">${esc(j.customer_name)}</div>
+                <div style="font-size:11px;color:var(--fg3)">${esc(j.model?`Boxxa ${j.model}`:j.trailer_type||'')}</div>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:11px;color:var(--danger);font-weight:600">${fmtDate(j.due_date)}</div>
+                <div style="font-size:10px;color:var(--fg3)">${STAGE_LABELS[j.stage]||j.stage}</div>
+              </div>
+            </div>`).join('') : '<div style="color:var(--fg3);font-size:13px">No overdue jobs ✓</div>'}
+        </div>
+
+        <!-- Recent jobs -->
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 24px">
+          <div style="font-size:13px;font-weight:700;margin-bottom:12px">Recently Added</div>
+          ${d.recent.map(j => `
+            <div onclick="closeDashboard();openPanel(${j.id})" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">
+              <div>
+                <div style="font-size:13px;font-weight:600">${esc(j.customer_name)}</div>
+                <div style="font-size:11px;color:var(--fg3)">${esc(j.model?`Boxxa ${j.model}`:j.trailer_type||'')}</div>
+              </div>
+              <div style="font-size:11px;color:var(--fg3)">${STAGE_LABELS[j.stage]||j.stage}</div>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  } catch(e) {
+    el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load dashboard.</div>';
+  }
 }
 
 // ── Feedback / Suggest a change ───────────────────────────────────────────
@@ -872,6 +980,7 @@ function makeCard(job, stage) {
       ${person ? `<span class="chip" style="background:${person.color}22;color:${person.color}">${person.initials}</span>` : ''}
       ${job.deposit_paid ? `<span class="chip" style="background:#e8f8ef;color:var(--success)">£${parseFloat(job.deposit_amount||0).toLocaleString()} dep</span>` : ''}
     </div>
+    ${job.trailer_type==='Boxxa Box Trailer'&&job.chassis_number?`<div class="card-date" style="color:var(--fg2);font-family:monospace;margin-top:2px">🔩 ${esc(job.chassis_number)}</div>`:''}
     ${job.due_date ? `<div class="card-date" style="color:${isOverdue?'var(--danger)':'var(--fg3)'}">
       ${isOverdue?'⚠ ':''}Due ${fmtDate(job.due_date)}</div>` : ''}
     ${job.ordering_warn ? `<div class="card-date" style="color:var(--warn);margin-top:2px">📦 Parts not all ordered</div>` : ''}`;
@@ -966,6 +1075,13 @@ function renderPanel(job) {
     <!-- OVERVIEW -->
     <div id="t-overview" class="tab-pane">
       ${orderingWarning(job)}
+      ${job.trailer_type==='Boxxa Box Trailer'?`
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:14px">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)">Chassis Number</div>
+        <input type="text" value="${esc(job.chassis_number||'')}" placeholder="e.g. KPC-2026-001"
+          style="font-family:monospace;font-size:14px;font-weight:600;padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg);text-align:right;width:170px"
+          onblur="(async()=>{const v=this.value||null;await api.patch('/api/jobs/${job.id}',{chassis_number:v});const j=jobs.find(x=>x.id===${job.id});if(j)j.chassis_number=v;renderPanel(j);})()" placeholder="Add chassis number…">
+      </div>`:''}
       <div class="section-h">Stage</div>
       <div class="stage-row" id="sr-stage"></div>
       <div class="section-h" style="margin-top:14px">Assigned To</div>
@@ -1757,6 +1873,26 @@ function printGalvList() {
 
 init();
 </script>
+
+<!-- Dashboard full-page -->
+<div id="dashOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:180;flex-direction:column;overflow:hidden">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
+    <div style="display:flex;align-items:center;gap:16px">
+      <button onclick="closeDashboard()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit;display:flex;align-items:center;gap:6px">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Back
+      </button>
+      <div>
+        <div style="font-weight:700;font-size:20px">Dashboard</div>
+        <div style="font-size:12px;color:var(--fg2);margin-top:1px">Live snapshot of KPC Engineering jobs and parts.</div>
+      </div>
+    </div>
+    <button onclick="renderDashboard()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit">
+      ↻ Refresh
+    </button>
+  </div>
+  <div style="flex:1;overflow-y:auto;padding:24px 28px" id="dashContent"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
+</div>
 
 <!-- To Order full-page -->
 <div id="toOrderOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:180;flex-direction:column;overflow:hidden">
