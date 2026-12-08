@@ -172,12 +172,16 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   id SERIAL PRIMARY KEY,
   item_id INTEGER NOT NULL REFERENCES stock_items(id) ON DELETE CASCADE,
   change INTEGER NOT NULL,
-  reason TEXT NOT NULL CHECK (reason IN ('book_in','use','return','adjust')),
+  reason TEXT NOT NULL,
   job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
   note TEXT,
   user_name TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE stock_moves DROP CONSTRAINT IF EXISTS stock_moves_reason_check;
+ALTER TABLE stock_moves ADD CONSTRAINT stock_moves_reason_check
+  CHECK (reason IN ('book_in','use','return','adjust','write_off','found'));
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='job_parts' AND column_name='from_stock') THEN

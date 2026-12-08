@@ -586,15 +586,19 @@ function setStockTab(tab) {
   renderStockTab();
 }
 
+let stockRenderSeq = 0;
 async function renderStockTab() {
   const el = document.getElementById('toOrderList');
+  const seq = ++stockRenderSeq;
+  const tab = stockTab;
   el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
   try {
-    if (stockTab === 'order') el.innerHTML = renderToOrderTable(await api.get('/api/to-order'));
-    else if (stockTab === 'stock') el.innerHTML = renderStockTable(await api.get('/api/stock'));
-    else el.innerHTML = renderMovesTable(await api.get('/api/stock/moves'));
+    const url = tab === 'order' ? '/api/to-order' : tab === 'stock' ? '/api/stock' : '/api/stock/moves';
+    const data = await api.get(url);
+    if (seq !== stockRenderSeq) return;
+    el.innerHTML = tab === 'order' ? renderToOrderTable(data) : tab === 'stock' ? renderStockTable(data) : renderMovesTable(data);
   } catch (e) {
-    el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load.</div>';
+    if (seq === stockRenderSeq) el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load.</div>';
   }
 }
 
@@ -641,11 +645,11 @@ function renderStockTable(rows) {
       numCell(r.on_hand, r.on_hand > 0 ? 'var(--success)' : 'var(--fg3)') + numCell(r.needed, 'var(--fg2)') +
       '<td style="' + TD + ';white-space:nowrap;text-align:right">' +
         '<button class="btn btn-secondary btn-sm" onclick="openBookIn(' + jsArg(r.label) + ')">Book in</button>' +
-        (isAdmin ? ' <button class="btn btn-secondary btn-sm" onclick="adjustStock(' + jsArg(r.label) + ',' + r.on_hand + ')">Set count</button>' : '') +
+        (isAdmin ? ' <button class="btn btn-secondary btn-sm" onclick="adjustStock(' + jsArg(r.label) + ',' + r.on_hand + ')">Adjust</button>' : '') +
       '</td></tr>').join('') + '</tbody></table>';
 }
 
-const MOVE_LABELS = { book_in:'Booked in', use:'Used on job', 'return':'Returned', adjust:'Count set' };
+const MOVE_LABELS = { book_in:'Booked in', use:'Used on job', 'return':'Returned', adjust:'Stocktake', write_off:'Written off', found:'Found / added' };
 function renderMovesTable(rows) {
   if (!rows.length) return '<div style="color:var(--fg2);font-size:14px;padding:40px 0;text-align:center">No stock movements yet.</div>';
   return '<table style="width:100%;border-collapse:collapse;font-size:13px;background:var(--surface);border:1px solid var(--border);border-radius:10px">' +
@@ -696,13 +700,47 @@ async function markOrdered(label) {
   loadJobs();
 }
 
-async function adjustStock(label, current) {
-  const v = prompt('How many “' + label + '” are on the shelf now?', current);
-  if (v == null) return;
-  const r = await fetch('/api/stock/adjust', jsonOpts('POST', { label, on_hand: v }));
+let adjustCurrent = 0;
+function adjustStock(label, current) {
+  adjustCurrent = current;
+  document.getElementById('adj-label').value = label;
+  document.getElementById('adj-label-text').textContent = label;
+  document.getElementById('adj-current').textContent = current + ' on the shelf now';
+  document.getElementById('adj-kind').value = current > 0 ? 'write_off' : 'found';
+  document.getElementById('adj-qty').value = '';
+  document.getElementById('adj-note').value = '';
+  document.getElementById('adj-err').textContent = '';
+  updateAdjustForm();
+  document.getElementById('adjustModal').hidden = false;
+  setTimeout(() => document.getElementById('adj-qty').focus(), 50);
+}
+
+function updateAdjustForm() {
+  const kind = document.getElementById('adj-kind').value;
+  const qtyEl = document.getElementById('adj-qty');
+  const noteEl = document.getElementById('adj-note');
+  document.getElementById('adj-qty-label').textContent = kind === 'set' ? 'Count on the shelf' : kind === 'write_off' ? 'How many to write off' : 'How many to add';
+  qtyEl.min = kind === 'set' ? 0 : 1;
+  qtyEl.max = kind === 'write_off' ? adjustCurrent : '';
+  noteEl.required = kind === 'write_off';
+  document.getElementById('adj-note-label').textContent = kind === 'write_off' ? 'Reason (required)' : 'Reason (optional)';
+  document.getElementById('adj-submit').textContent = kind === 'write_off' ? 'Write off' : 'Save';
+  const n = parseInt(qtyEl.value, 10);
+  const after = isNaN(n) ? null : kind === 'write_off' ? adjustCurrent - n : kind === 'found' ? adjustCurrent + n : n;
+  document.getElementById('adj-preview').textContent = after == null ? '' : 'Shelf will go from ' + adjustCurrent + ' to ' + after + '.';
+}
+
+async function submitAdjust(e) {
+  e.preventDefault();
+  const kind = document.getElementById('adj-kind').value;
+  const qty = document.getElementById('adj-qty').value;
+  const body = { label: document.getElementById('adj-label').value, kind, note: document.getElementById('adj-note').value };
+  if (kind === 'set') body.on_hand = qty; else body.qty = qty;
+  const r = await fetch('/api/stock/adjust', jsonOpts('POST', body));
   const d = await r.json();
-  if (!r.ok) { toast(d.error || 'Could not update'); return; }
-  toast('Count updated');
+  if (!r.ok) { document.getElementById('adj-err').textContent = d.error || 'Could not save.'; return; }
+  document.getElementById('adjustModal').hidden = true;
+  toast('Stock updated — ' + d.on_hand + ' on the shelf');
   renderStockTab();
 }
 
@@ -2183,6 +2221,37 @@ init();
     </div>
   </div>
   <div style="flex:1;overflow-y:auto;padding:24px 28px" id="toOrderList"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
+</div>
+
+<!-- Adjust stock modal (admin) -->
+<div class="modal-overlay" id="adjustModal" hidden>
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <span class="modal-title">Adjust stock</span>
+      <button class="close-btn" onclick="document.getElementById('adjustModal').hidden=true" aria-label="Close">&times;</button>
+    </div>
+    <form onsubmit="submitAdjust(event)">
+      <div class="modal-body">
+        <div style="font-weight:600;margin-bottom:2px" id="adj-label-text"></div>
+        <div style="font-size:12px;color:var(--fg2);margin-bottom:14px" id="adj-current"></div>
+        <input type="hidden" id="adj-label">
+        <div class="form-group"><label for="adj-kind">What happened</label>
+          <select id="adj-kind" onchange="updateAdjustForm()">
+            <option value="write_off">Broken / damaged / lost — take off the shelf</option>
+            <option value="found">Found extra — add to the shelf</option>
+            <option value="set">Stocktake — set the exact count</option>
+          </select></div>
+        <div class="form-group"><label for="adj-qty" id="adj-qty-label">How many</label><input id="adj-qty" type="number" min="1" step="1" required oninput="updateAdjustForm()"></div>
+        <div class="form-group"><label for="adj-note" id="adj-note-label">Reason</label><input id="adj-note" maxlength="300" placeholder="e.g. damaged in delivery, cracked rim"></div>
+        <div id="adj-preview" style="font-size:13px;color:var(--fg2);margin-bottom:6px"></div>
+        <div id="adj-err" style="color:var(--danger);font-size:13px"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('adjustModal').hidden=true">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="adj-submit">Save</button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <!-- Book in modal -->

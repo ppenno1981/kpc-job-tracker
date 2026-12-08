@@ -138,23 +138,47 @@ router.post('/api/stock/book-in', async (req, res) => {
   res.json(result);
 });
 
-// Set the shelf count after a physical count (admin).
+// Manual stock adjustments (admin): write off broken/lost stock, add found stock, or set an exact count.
+const ADJUST_KINDS = {
+  write_off: 'Written off',
+  found: 'Added (found)',
+  set: 'Count set',
+};
 router.post('/api/stock/adjust', requireAdmin, async (req, res) => {
   const label = String(req.body.label || '').trim();
-  const onHand = parseInt(req.body.on_hand, 10);
+  const kind = req.body.kind || (req.body.on_hand !== undefined ? 'set' : null);
+  const qty = parseInt(kind === 'set' ? req.body.on_hand : req.body.qty, 10);
+  const note = String(req.body.note || '').trim().slice(0, 300);
   if (!label) return res.status(400).json({ error: 'Which part?' });
-  if (!Number.isInteger(onHand) || onHand < 0 || onHand > 100000) return res.status(400).json({ error: 'Enter the count on the shelf (0 or more).' });
-  await inTransaction(async client => {
+  if (!ADJUST_KINDS[kind]) return res.status(400).json({ error: 'Pick what kind of adjustment this is.' });
+  if (!Number.isInteger(qty) || qty < (kind === 'set' ? 0 : 1) || qty > 100000) {
+    return res.status(400).json({ error: kind === 'set' ? 'Enter the count on the shelf (0 or more).' : 'Enter how many (1 or more).' });
+  }
+  if (kind === 'write_off' && !note) return res.status(400).json({ error: 'Say why it’s being written off (e.g. damaged in delivery).' });
+
+  const result = await inTransaction(async client => {
     const item = await lockItem(client, label);
-    const change = onHand - item.on_hand;
-    await client.query('UPDATE stock_items SET on_hand = $1, updated_at = NOW() WHERE id = $2', [onHand, item.id]);
-    if (change !== 0) {
+    let change;
+    if (kind === 'write_off') {
+      if (qty > item.on_hand) return { status: 400, body: { error: `Only ${item.on_hand} on the shelf — can’t write off ${qty}.` } };
+      change = -qty;
+    } else if (kind === 'found') {
+      change = qty;
+    } else {
+      change = qty - item.on_hand;
+    }
+    const newCount = item.on_hand + change;
+    await client.query('UPDATE stock_items SET on_hand = $1, updated_at = NOW() WHERE id = $2', [newCount, item.id]);
+    if (change !== 0 || kind !== 'set') {
+      const reason = kind === 'set' ? 'adjust' : kind;
+      const text = kind === 'set' ? `Count set to ${newCount}` : `${ADJUST_KINDS[kind]} ${qty}`;
       await client.query(
         'INSERT INTO stock_moves (item_id, change, reason, note, user_name) VALUES ($1,$2,$3,$4,$5)',
-        [item.id, change, 'adjust', `Count set to ${onHand}${req.body.note ? ' — ' + String(req.body.note).slice(0, 300) : ''}`, who(req)]);
+        [item.id, change, reason, note ? `${text} — ${note}` : text, who(req)]);
     }
+    return { status: 200, body: { ok: true, on_hand: newCount } };
   });
-  res.json({ ok: true });
+  res.status(result.status).json(result.body);
 });
 
 // Mark every waiting, not-yet-ordered line of a part as ordered.
