@@ -371,12 +371,9 @@ textarea{resize:vertical;min-height:60px}
 
 <!-- Header -->
 <div class="header">
-  <div class="header-logo" onclick="openDashboard()" style="cursor:pointer" title="Dashboard">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="1" y="3" width="22" height="13" rx="2"/><path d="M5 16v2m14-2v2M3 13h18"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="19" r="2"/>
-    </svg>
-    <div><div>KPC Engineering</div><div class="header-sub">Job Tracker</div></div>
-  </div>
+  <a href="#" class="header-logo" onclick="openDashboard();return false" title="Dashboard">
+    <img src="/kpc-logo.jpg" alt="KPC Engineering" style="height:40px;border-radius:4px;display:block">
+  </a>
   <div class="header-actions">
     <button class="btn btn-ghost btn-sm" onclick="toggleSchedule()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -1875,7 +1872,7 @@ init();
 <!-- Dashboard home page -->
 <div id="dashOverlay" style="display:none;position:fixed;top:56px;left:0;right:0;bottom:0;background:var(--bg);z-index:90;flex-direction:column;overflow:hidden">
   <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
-    <img src="/kpc-logo.jpg" alt="KPC Engineering" style="height:52px;border-radius:6px">
+    <div style="font-weight:700;font-size:18px">Dashboard</div>
     <div style="display:flex;align-items:center;gap:10px">
       <button onclick="renderDashboard()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit">↻ Refresh</button>
       <button onclick="closeDashboard()" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:6px">
