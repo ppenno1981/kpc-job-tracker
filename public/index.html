@@ -656,30 +656,32 @@ async function renderDashboard() {
           <div style="font-size:13px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px">
             <span style="color:var(--danger)">⚠</span> Overdue Jobs
           </div>
-          ${d.overdue.length ? d.overdue.map(j => `
-            <div onclick="closeDashboard();openPanel(${j.id})" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">
-              <div>
-                <div style="font-size:13px;font-weight:600">${esc(j.customer_name)}</div>
-                <div style="font-size:11px;color:var(--fg3)">${esc(j.model?`Boxxa ${j.model}`:j.trailer_type||'')}</div>
-              </div>
-              <div style="text-align:right">
-                <div style="font-size:11px;color:var(--danger);font-weight:600">${fmtDate(j.due_date)}</div>
-                <div style="font-size:10px;color:var(--fg3)">${STAGE_LABELS[j.stage]||j.stage}</div>
-              </div>
-            </div>`).join('') : '<div style="color:var(--fg3);font-size:13px">No overdue jobs ✓</div>'}
+          ${d.overdue.length ? d.overdue.map(j =>
+            '<div onclick="closeDashboard();openPanel('+j.id+')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">' +
+              '<div>' +
+                '<div style="font-size:13px;font-weight:600">'+esc(j.customer_name)+'</div>' +
+                '<div style="font-size:11px;color:var(--fg3)">'+esc(j.model?'Boxxa '+j.model:j.trailer_type||'')+'</div>' +
+              '</div>' +
+              '<div style="text-align:right">' +
+                '<div style="font-size:11px;color:var(--danger);font-weight:600">'+fmtDate(j.due_date)+'</div>' +
+                '<div style="font-size:10px;color:var(--fg3)">'+(STAGE_LABELS[j.stage]||j.stage)+'</div>' +
+              '</div>' +
+            '</div>'
+          ).join('') : '<div style="color:var(--fg3);font-size:13px">No overdue jobs ✓</div>'}
         </div>
 
         <!-- Recent jobs -->
         <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 24px">
           <div style="font-size:13px;font-weight:700;margin-bottom:12px">Recently Added</div>
-          ${d.recent.map(j => `
-            <div onclick="closeDashboard();openPanel(${j.id})" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">
-              <div>
-                <div style="font-size:13px;font-weight:600">${esc(j.customer_name)}</div>
-                <div style="font-size:11px;color:var(--fg3)">${esc(j.model?`Boxxa ${j.model}`:j.trailer_type||'')}</div>
-              </div>
-              <div style="font-size:11px;color:var(--fg3)">${STAGE_LABELS[j.stage]||j.stage}</div>
-            </div>`).join('')}
+          ${d.recent.map(j =>
+            '<div onclick="closeDashboard();openPanel('+j.id+')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">' +
+              '<div>' +
+                '<div style="font-size:13px;font-weight:600">'+esc(j.customer_name)+'</div>' +
+                '<div style="font-size:11px;color:var(--fg3)">'+esc(j.model?'Boxxa '+j.model:j.trailer_type||'')+'</div>' +
+              '</div>' +
+              '<div style="font-size:11px;color:var(--fg3)">'+(STAGE_LABELS[j.stage]||j.stage)+'</div>' +
+            '</div>'
+          ).join('')}
         </div>
       </div>`;
   } catch(e) {
@@ -1080,7 +1082,7 @@ function renderPanel(job) {
         <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)">Chassis Number</div>
         <input type="text" value="${esc(job.chassis_number||'')}" placeholder="e.g. KPC-2026-001"
           style="font-family:monospace;font-size:14px;font-weight:600;padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg);text-align:right;width:170px"
-          onblur="(async()=>{const v=this.value||null;await api.patch('/api/jobs/${job.id}',{chassis_number:v});const j=jobs.find(x=>x.id===${job.id});if(j)j.chassis_number=v;renderPanel(j);})()" placeholder="Add chassis number…">
+          onblur="(async()=>{const v=this.value||null;await api.patch('/api/jobs/${job.id}',{chassis_number:v});const j=jobs.find(x=>x.id===${job.id});if(j){j.chassis_number=v;renderPanel(j);}})()">
       </div>`:''}
       <div class="section-h">Stage</div>
       <div class="stage-row" id="sr-stage"></div>
