@@ -378,10 +378,6 @@ textarea{resize:vertical;min-height:60px}
     <div><div>KPC Engineering</div><div class="header-sub">Job Tracker</div></div>
   </div>
   <div class="header-actions">
-    <button class="btn btn-ghost btn-sm" id="dashBtn" onclick="toggleDashboard()">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-      Dashboard
-    </button>
     <button class="btn btn-ghost btn-sm" onclick="toggleSchedule()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
       Schedule
@@ -586,17 +582,9 @@ function closeToOrder() {
 // ── Dashboard ─────────────────────────────────────────────────────────────
 let showDashboard = false;
 
-function toggleDashboard() {
-  showDashboard = !showDashboard;
-  document.getElementById('dashOverlay').style.display = showDashboard ? 'flex' : 'none';
-  document.getElementById('dashBtn').style.fontWeight = showDashboard ? '700' : '';
-  if (showDashboard) { closePanel(); renderDashboard(); }
-}
-
 function closeDashboard() {
   showDashboard = false;
   document.getElementById('dashOverlay').style.display = 'none';
-  document.getElementById('dashBtn').style.fontWeight = '';
 }
 
 async function renderDashboard() {
@@ -877,6 +865,13 @@ async function init() {
   populateAssignSelect(document.getElementById('n-assign'));
   render();
   loadFeedbackCounts();
+  openDashboard();
+}
+
+function openDashboard() {
+  showDashboard = true;
+  document.getElementById('dashOverlay').style.display = 'flex';
+  renderDashboard();
 }
 
 async function loadJobs() {
@@ -1877,22 +1872,25 @@ function printGalvList() {
 init();
 </script>
 
-<!-- Dashboard full-page -->
+<!-- Dashboard home page -->
 <div id="dashOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:180;flex-direction:column;overflow:hidden">
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
-    <div style="display:flex;align-items:center;gap:16px">
-      <button onclick="closeDashboard()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit;display:flex;align-items:center;gap:6px">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-        Back
-      </button>
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
+    <div style="display:flex;align-items:center;gap:14px">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)">
+        <rect x="1" y="3" width="22" height="13" rx="2"/><path d="M5 16v2m14-2v2M3 13h18"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="19" r="2"/>
+      </svg>
       <div>
-        <div style="font-weight:700;font-size:20px">Dashboard</div>
-        <div style="font-size:12px;color:var(--fg2);margin-top:1px">Live snapshot of KPC Engineering jobs and parts.</div>
+        <div style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:18px;letter-spacing:-.01em">KPC Engineering</div>
+        <div style="font-size:11px;color:var(--fg3);font-weight:500;letter-spacing:.04em;text-transform:uppercase">Job Tracker — Dashboard</div>
       </div>
     </div>
-    <button onclick="renderDashboard()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit">
-      ↻ Refresh
-    </button>
+    <div style="display:flex;align-items:center;gap:10px">
+      <button onclick="renderDashboard()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit">↻ Refresh</button>
+      <button onclick="closeDashboard()" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:6px">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        View Jobs
+      </button>
+    </div>
   </div>
   <div style="flex:1;overflow-y:auto;padding:24px 28px" id="dashContent"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
 </div>
