@@ -159,6 +159,32 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TIMESTAMPTZ NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS stock_items (
+  id SERIAL PRIMARY KEY,
+  label TEXT NOT NULL UNIQUE,
+  part_number TEXT,
+  supplier TEXT,
+  on_hand INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS stock_moves (
+  id SERIAL PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES stock_items(id) ON DELETE CASCADE,
+  change INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('book_in','use','return','adjust')),
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  note TEXT,
+  user_name TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='job_parts' AND column_name='from_stock') THEN
+    ALTER TABLE job_parts ADD COLUMN from_stock BOOLEAN NOT NULL DEFAULT false;
+  END IF;
+END $$;
+
 -- Auto-update updated_at
 CREATE OR REPLACE FUNCTION update_updated_at()
 RETURNS TRIGGER AS $$

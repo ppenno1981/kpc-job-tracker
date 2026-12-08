@@ -35,6 +35,16 @@ Users button.
 `ADMIN_PIN` (Railway env var, default `1234`) is now only used once: to create
 the first admin account when the `users` table is empty.
 
+## Stock
+
+`src/stock.js` owns the Parts & Stock page. Stock is keyed by part **label**
+(`stock_items.label` = `job_parts.label`), so labels must name the real part
+(e.g. "Axle (WW26)"). `on_hand` is the unallocated shelf count:
+- Book in: fills waiting job parts first (ordered, earliest due), rest to shelf.
+- Use stock: shelf −qty, part arrived + `from_stock`. Unticking/deleting returns it.
+- To order = needed (not arrived) − on order − in stock.
+Every shelf change is logged in `stock_moves`.
+
 ## Stage order
 
 quote(0) → fab(1) → galv(2) → order(3) → fit(4) → ready(5) → delivery(6) → done(7)

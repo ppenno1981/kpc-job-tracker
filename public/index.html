@@ -417,9 +417,9 @@ textarea{resize:vertical;min-height:60px}
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
       Galv List
     </button>
-    <button class="btn btn-ghost btn-sm" onclick="openToOrder()">
+    <button class="btn btn-ghost btn-sm" onclick="openToOrder()" title="Parts to order, stock and booking in">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
-      To Order
+      Parts &amp; Stock
     </button>
     <button class="btn btn-ghost btn-sm" id="teamBtn" onclick="toggleTeam()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
@@ -561,61 +561,160 @@ const api = {
   delete: url => apiFetch(url, { method:'DELETE' }),
 };
 
-// ── To Order ──────────────────────────────────────────────────────────────
-async function openToOrder() {
-  const overlay = document.getElementById('toOrderOverlay');
-  overlay.style.display = 'flex';
-  const el = document.getElementById('toOrderList');
-  el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
-  try {
-    const rows = await api.get('/api/to-order');
-    if (!rows.length) {
-      el.innerHTML = '<div style="color:var(--fg2);font-size:14px;padding:40px 0;text-align:center">Nothing to order — all parts are marked as ordered.</div>';
-      return;
-    }
-    el.innerHTML = `
-      <table style="width:100%;border-collapse:collapse;font-size:14px">
-        <thead>
-          <tr style="border-bottom:2px solid var(--border)">
-            <th style="text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Part</th>
-            <th style="text-align:center;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);white-space:nowrap">Total Qty</th>
-            <th style="text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2)">Jobs</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows.map(r => {
-            const totalQty = r.jobs.reduce((sum, j) => {
-              const n = parseFloat(j.qty);
-              return sum + (isNaN(n) ? 1 : n);
-            }, 0);
-            const jobLinks = r.jobs.map(j =>
-              `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:3px 8px;margin:2px;font-size:12px">
-                <a href="#" onclick="closeToOrder();openPanel(${j.job_id});return false" style="color:var(--accent);text-decoration:none;font-weight:600">${esc(j.customer)}</a>
-                <span style="color:var(--fg3)">${esc(j.model||'')} &times; ${j.qty}</span>
-              </span>`
-            ).join('');
-            return `<tr style="border-bottom:1px solid var(--border)">
-              <td style="padding:12px 12px;vertical-align:top">
-                <div style="font-weight:600">${esc(r.label)}</div>
-                ${r.part_number ? `<div style="font-size:11px;color:var(--fg3);margin-top:2px">Part no: ${esc(r.part_number)}</div>` : ''}
-                ${r.supplier ? `<div style="font-size:11px;color:var(--fg3)">Supplier: ${esc(r.supplier)}</div>` : ''}
-              </td>
-              <td style="padding:12px 12px;text-align:center;vertical-align:top">
-                <span style="display:inline-block;min-width:36px;background:var(--accent);color:#fff;border-radius:16px;padding:3px 12px;font-weight:700;font-size:15px">${totalQty % 1 === 0 ? totalQty : totalQty.toFixed(1)}</span>
-              </td>
-              <td style="padding:12px 12px;vertical-align:top">${jobLinks}</td>
-            </tr>`;
-          }).join('')}
-        </tbody>
-      </table>`;
-  } catch(e) {
-    el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load.</div>';
-  }
+// ── Parts & Stock ─────────────────────────────────────────────────────────
+let stockTab = 'order';
+let stockLabels = [];
+
+function openToOrder() {
+  if (showDashboard) closeDashboard();
+  closePanel();
+  document.getElementById('toOrderOverlay').style.display = 'flex';
+  setStockTab(stockTab);
 }
 
 function closeToOrder() {
   document.getElementById('toOrderOverlay').style.display = 'none';
 }
+
+function setStockTab(tab) {
+  stockTab = tab;
+  document.querySelectorAll('.stock-tab').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.className = 'btn btn-sm stock-tab ' + (on ? 'btn-primary' : 'btn-secondary');
+    b.setAttribute('aria-selected', on);
+  });
+  renderStockTab();
+}
+
+async function renderStockTab() {
+  const el = document.getElementById('toOrderList');
+  el.innerHTML = '<div style="color:var(--fg2);font-size:13px">Loading…</div>';
+  try {
+    if (stockTab === 'order') el.innerHTML = renderToOrderTable(await api.get('/api/to-order'));
+    else if (stockTab === 'stock') el.innerHTML = renderStockTable(await api.get('/api/stock'));
+    else el.innerHTML = renderMovesTable(await api.get('/api/stock/moves'));
+  } catch (e) {
+    el.innerHTML = '<div style="color:var(--danger);font-size:13px">Could not load.</div>';
+  }
+}
+
+const TH = 'padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg2);text-align:left';
+const TD = 'padding:12px;vertical-align:top';
+const numCell = (n, color) => '<td style="' + TD + ';text-align:center;font-weight:700;font-size:15px;color:' + (color || 'var(--fg)') + '">' + n + '</td>';
+const jsArg = v => esc(JSON.stringify(v));
+
+function renderToOrderTable(rows) {
+  if (!rows.length) return '<div style="color:var(--fg2);font-size:14px;padding:40px 0;text-align:center">Nothing waiting — every part on active jobs is here.</div>';
+  const short = rows.filter(r => r.to_order > 0).length;
+  return '<div style="font-size:13px;color:var(--fg2);margin-bottom:14px">' + short + ' part' + (short === 1 ? '' : 's') + ' to order. <b>To order</b> = needed − on order − in stock.</div>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:10px">' +
+    '<thead><tr style="border-bottom:2px solid var(--border)"><th style="' + TH + '">Part</th><th style="' + TH + ';text-align:center">Needed</th><th style="' + TH + ';text-align:center">In stock</th><th style="' + TH + ';text-align:center">On order</th><th style="' + TH + ';text-align:center">To order</th><th style="' + TH + '">Waiting jobs</th><th style="' + TH + '"></th></tr></thead><tbody>' +
+    rows.map(r => {
+      const chips = r.jobs.map(j =>
+        '<span style="display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:3px 8px;margin:2px;font-size:12px">' +
+          '<a href="#" onclick="openPanel(' + j.job_id + ');return false" style="color:var(--accent);text-decoration:none;font-weight:600">' + esc(j.customer) + '</a>' +
+          '<span style="color:var(--fg3)">' + esc(j.model || '') + ' &times; ' + esc(j.qty) + '</span>' +
+          (j.ordered ? '<span title="Ordered" style="color:var(--success)">✓ ordered</span>' : '') +
+        '</span>').join('');
+      const anyUnordered = r.jobs.some(j => !j.ordered);
+      return '<tr style="border-top:1px solid var(--border)">' +
+        '<td style="' + TD + '"><div style="font-weight:600">' + esc(r.label) + '</div>' +
+          (r.part_number ? '<div style="font-size:11px;color:var(--fg3)">Part no: ' + esc(r.part_number) + '</div>' : '') +
+          (r.supplier ? '<div style="font-size:11px;color:var(--fg3)">Supplier: ' + esc(r.supplier) + '</div>' : '') + '</td>' +
+        numCell(r.needed) + numCell(r.in_stock, r.in_stock > 0 ? 'var(--success)' : 'var(--fg3)') + numCell(r.on_order, 'var(--fg2)') +
+        '<td style="' + TD + ';text-align:center"><span style="display:inline-block;min-width:36px;background:' + (r.to_order > 0 ? 'var(--warn)' : 'var(--success)') + ';color:#fff;border-radius:16px;padding:3px 12px;font-weight:700;font-size:15px">' + r.to_order + '</span></td>' +
+        '<td style="' + TD + '">' + chips + '</td>' +
+        '<td style="' + TD + ';white-space:nowrap;text-align:right">' +
+          (anyUnordered ? '<button class="btn btn-secondary btn-sm" onclick="markOrdered(' + jsArg(r.label) + ')">Mark ordered</button> ' : '') +
+          '<button class="btn btn-secondary btn-sm" onclick="openBookIn(' + jsArg(r.label) + ',' + Math.max(r.on_order, 1) + ')">Book in</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+function renderStockTable(rows) {
+  stockLabels = rows.map(r => r.label);
+  if (!rows.length) return '<div style="color:var(--fg2);font-size:14px;padding:40px 0;text-align:center">No stock yet. Use “Book in delivery” to add parts to the shelf.</div>';
+  return '<table style="width:100%;border-collapse:collapse;font-size:14px;background:var(--surface);border:1px solid var(--border);border-radius:10px">' +
+    '<thead><tr style="border-bottom:2px solid var(--border)"><th style="' + TH + '">Part</th><th style="' + TH + ';text-align:center">On shelf</th><th style="' + TH + ';text-align:center">Still needed by jobs</th><th style="' + TH + '"></th></tr></thead><tbody>' +
+    rows.map(r => '<tr style="border-top:1px solid var(--border)">' +
+      '<td style="' + TD + '"><div style="font-weight:600">' + esc(r.label) + '</div>' + (r.part_number ? '<div style="font-size:11px;color:var(--fg3)">Part no: ' + esc(r.part_number) + '</div>' : '') + '</td>' +
+      numCell(r.on_hand, r.on_hand > 0 ? 'var(--success)' : 'var(--fg3)') + numCell(r.needed, 'var(--fg2)') +
+      '<td style="' + TD + ';white-space:nowrap;text-align:right">' +
+        '<button class="btn btn-secondary btn-sm" onclick="openBookIn(' + jsArg(r.label) + ')">Book in</button>' +
+        (isAdmin ? ' <button class="btn btn-secondary btn-sm" onclick="adjustStock(' + jsArg(r.label) + ',' + r.on_hand + ')">Set count</button>' : '') +
+      '</td></tr>').join('') + '</tbody></table>';
+}
+
+const MOVE_LABELS = { book_in:'Booked in', use:'Used on job', 'return':'Returned', adjust:'Count set' };
+function renderMovesTable(rows) {
+  if (!rows.length) return '<div style="color:var(--fg2);font-size:14px;padding:40px 0;text-align:center">No stock movements yet.</div>';
+  return '<table style="width:100%;border-collapse:collapse;font-size:13px;background:var(--surface);border:1px solid var(--border);border-radius:10px">' +
+    '<thead><tr style="border-bottom:2px solid var(--border)"><th style="' + TH + '">When</th><th style="' + TH + '">Part</th><th style="' + TH + '">What</th><th style="' + TH + ';text-align:center">Shelf</th><th style="' + TH + '">Details</th><th style="' + TH + '">By</th></tr></thead><tbody>' +
+    rows.map(m => '<tr style="border-top:1px solid var(--border)">' +
+      '<td style="' + TD + ';white-space:nowrap;color:var(--fg2)">' + new Date(m.created_at).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) + '</td>' +
+      '<td style="' + TD + ';font-weight:600">' + esc(m.label) + '</td>' +
+      '<td style="' + TD + '">' + (MOVE_LABELS[m.reason] || m.reason) + '</td>' +
+      '<td style="' + TD + ';text-align:center;font-weight:700;color:' + (m.change > 0 ? 'var(--success)' : m.change < 0 ? 'var(--danger)' : 'var(--fg3)') + '">' + (m.change > 0 ? '+' : '') + m.change + '</td>' +
+      '<td style="' + TD + ';color:var(--fg2)">' + esc(m.note || '') + (m.job_id ? ' · <a href="#" onclick="openPanel(' + m.job_id + ');return false" style="color:var(--accent)">' + esc(m.customer_name || 'job') + '</a>' : '') + '</td>' +
+      '<td style="' + TD + ';color:var(--fg2)">' + esc(m.user_name || '') + '</td>' +
+    '</tr>').join('') + '</tbody></table>';
+}
+
+async function openBookIn(label, qty) {
+  document.getElementById('bi-label').value = label || '';
+  document.getElementById('bi-qty').value = qty || '';
+  document.getElementById('bi-note').value = '';
+  document.getElementById('bi-allocate').checked = true;
+  document.getElementById('bi-err').textContent = '';
+  if (!stockLabels.length) { try { stockLabels = (await api.get('/api/stock')).map(r => r.label); } catch (e) {} }
+  document.getElementById('bi-labels').innerHTML = stockLabels.map(l => '<option value="' + esc(l) + '">').join('');
+  document.getElementById('bookInModal').hidden = false;
+  setTimeout(() => document.getElementById(label ? 'bi-qty' : 'bi-label').focus(), 50);
+}
+
+async function submitBookIn(e) {
+  e.preventDefault();
+  const r = await fetch('/api/stock/book-in', jsonOpts('POST', {
+    label: document.getElementById('bi-label').value,
+    qty: document.getElementById('bi-qty').value,
+    allocate: document.getElementById('bi-allocate').checked,
+    note: document.getElementById('bi-note').value,
+  }));
+  const d = await r.json();
+  if (!r.ok) { document.getElementById('bi-err').textContent = d.error || 'Could not book in.'; return; }
+  document.getElementById('bookInModal').hidden = true;
+  toast(d.summary);
+  if (document.getElementById('toOrderOverlay').style.display === 'flex') renderStockTab();
+  if (activeJobId) refreshPanel(activeJobId);
+  loadJobs();
+}
+
+async function markOrdered(label) {
+  const d = await api.post('/api/to-order/mark-ordered', { label });
+  toast('Marked ' + d.updated + ' line' + (d.updated === 1 ? '' : 's') + ' as ordered');
+  renderStockTab();
+  loadJobs();
+}
+
+async function adjustStock(label, current) {
+  const v = prompt('How many “' + label + '” are on the shelf now?', current);
+  if (v == null) return;
+  const r = await fetch('/api/stock/adjust', jsonOpts('POST', { label, on_hand: v }));
+  const d = await r.json();
+  if (!r.ok) { toast(d.error || 'Could not update'); return; }
+  toast('Count updated');
+  renderStockTab();
+}
+
+async function useStock(partId, jobId) {
+  const r = await fetch('/api/parts/' + partId + '/use-stock', { method: 'POST' });
+  const d = await r.json();
+  if (!r.ok) { toast(d.error || 'Could not take from stock'); return; }
+  toast('Taken from stock');
+  refreshPanel(jobId);
+  loadJobs();
+}
+
 
 // ── Dashboard ─────────────────────────────────────────────────────────────
 let showDashboard = false;
@@ -1026,6 +1125,7 @@ function makeCard(job, stage) {
 // ── Panel ─────────────────────────────────────────────────────────────────
 async function openPanel(id) {
   if (showDashboard) closeDashboard();
+  closeToOrder();
   activeJobId = id;
   closeTeam();
   document.getElementById('detailPanel').hidden = false;
@@ -1333,18 +1433,23 @@ function renderPartsHTML(job) {
 
   if (parts.length) {
     html += `<div style="border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:12px">
-      <div style="display:grid;grid-template-columns:1fr 48px 80px 80px 36px 36px;gap:0;background:var(--surface2);padding:6px 10px;font-size:11px;font-weight:600;color:var(--fg2);text-transform:uppercase;letter-spacing:.05em">
-        <span>Part</span><span>Qty</span><span>Part No.</span><span>Supplier</span>
+      <div style="display:grid;grid-template-columns:1fr 36px 112px 34px 34px;gap:0;background:var(--surface2);padding:6px 10px;font-size:11px;font-weight:600;color:var(--fg2);text-transform:uppercase;letter-spacing:.05em">
+        <span>Part</span><span>Qty</span><span>Stock</span>
         <span style="text-align:center" title="Ordered">Ord</span>
         <span style="text-align:center" title="Arrived">Arr</span>
       </div>`;
     parts.forEach(p => {
       const rowStyle = p.arrived ? 'opacity:.5' : '';
-      html += `<div style="display:grid;grid-template-columns:1fr 48px 80px 80px 36px 36px;gap:0;padding:7px 10px;border-top:1px solid var(--border);align-items:center;font-size:13px;${rowStyle}" id="part-row-${p.id}">
-        <span style="font-weight:500">${esc(p.label)}</span>
+      const need = /^\s*\d+\s*$/.test(p.qty || '') ? parseInt(p.qty, 10) : 1;
+      const stockCell = p.arrived
+        ? (p.from_stock ? '<span style="font-size:11px;color:var(--success)">from stock</span>' : '<span style="font-size:11px;color:var(--fg3)">—</span>')
+        : (p.in_stock >= need
+            ? '<button class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:11px" onclick="useStock(' + p.id + ',' + job.id + ')" title="' + p.in_stock + ' on the shelf">Use stock (' + p.in_stock + ')</button>'
+            : '<span style="font-size:11px;color:var(--fg3)">' + (p.in_stock > 0 ? p.in_stock + ' on shelf' : 'none') + '</span>');
+      html += `<div style="display:grid;grid-template-columns:1fr 36px 112px 34px 34px;gap:0;padding:7px 10px;border-top:1px solid var(--border);align-items:center;font-size:13px;${rowStyle}" id="part-row-${p.id}">
+        <span style="font-weight:500">${esc(p.label)}${p.part_number?`<div style="font-size:11px;color:var(--fg3);font-weight:400">${esc(p.part_number)}</div>`:''}</span>
         <span style="color:var(--fg2)">${esc(p.qty||'1')}</span>
-        <span style="color:var(--fg2);font-size:11px">${esc(p.part_number||'—')}</span>
-        <span style="color:var(--fg2);font-size:11px">${esc(p.supplier||'—')}</span>
+        <span>${stockCell}</span>
         <div style="text-align:center">
           <input type="checkbox" title="Ordered" ${p.ordered?'checked':''}
             onchange="api.patch('/api/parts/${p.id}',{ordered:this.checked}).then(()=>refreshPanel(${job.id}))">
@@ -2060,25 +2165,51 @@ init();
   <div style="flex:1;overflow-y:auto;padding:24px 28px" id="dashContent"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
 </div>
 
-<!-- To Order full-page -->
-<div id="toOrderOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:180;flex-direction:column;overflow:hidden">
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
+<!-- Parts & Stock page -->
+<div id="toOrderOverlay" style="display:none;position:fixed;top:56px;left:0;right:0;bottom:0;background:var(--bg);z-index:95;flex-direction:column;overflow:hidden">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0">
     <div style="display:flex;align-items:center;gap:16px">
-      <button onclick="closeToOrder()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--fg);font-family:inherit;display:flex;align-items:center;gap:6px">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-        Back
-      </button>
-      <div>
-        <div style="font-weight:700;font-size:20px">Parts to Order</div>
-        <div style="font-size:12px;color:var(--fg2);margin-top:1px">Unordered parts across all active jobs — click a job to view it, mark parts as ordered in its Ordering tab.</div>
+      <div style="font-weight:700;font-size:18px">Parts &amp; Stock</div>
+      <div style="display:flex;gap:4px" role="tablist">
+        <button class="btn btn-sm stock-tab" data-tab="order" onclick="setStockTab('order')">To order</button>
+        <button class="btn btn-sm stock-tab" data-tab="stock" onclick="setStockTab('stock')">Stock</button>
+        <button class="btn btn-sm stock-tab" data-tab="moves" onclick="setStockTab('moves')">History</button>
       </div>
     </div>
-    <button onclick="alert('Send order email — coming soon')" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 20px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:7px">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-      Send order email
-    </button>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-secondary btn-sm" onclick="openBookIn('')">+ Book in delivery</button>
+      <button class="btn btn-primary btn-sm" onclick="alert('Send order email — coming soon')">Send order email</button>
+      <button class="btn btn-ghost btn-sm" onclick="closeToOrder()" style="color:var(--fg);border:1px solid var(--border)">Close</button>
+    </div>
   </div>
   <div style="flex:1;overflow-y:auto;padding:24px 28px" id="toOrderList"><div style="color:var(--fg2);font-size:13px">Loading…</div></div>
+</div>
+
+<!-- Book in modal -->
+<div class="modal-overlay" id="bookInModal" hidden>
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <span class="modal-title">Book in a delivery</span>
+      <button class="close-btn" onclick="document.getElementById('bookInModal').hidden=true" aria-label="Close">&times;</button>
+    </div>
+    <form onsubmit="submitBookIn(event)">
+      <div class="modal-body">
+        <div class="form-group"><label for="bi-label">Part</label><input id="bi-label" list="bi-labels" required placeholder="e.g. Axle (WW26)"><datalist id="bi-labels"></datalist></div>
+        <div class="form-group"><label for="bi-qty">How many arrived</label><input id="bi-qty" type="number" min="1" step="1" required></div>
+        <div class="form-group">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500">
+            <input type="checkbox" id="bi-allocate" checked style="width:15px;height:15px;accent-color:var(--accent)"> Fill waiting jobs first (earliest due), rest to the shelf
+          </label>
+        </div>
+        <div class="form-group"><label for="bi-note">Note (optional)</label><input id="bi-note" placeholder="e.g. delivery note number"></div>
+        <div id="bi-err" style="color:var(--danger);font-size:13px"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('bookInModal').hidden=true">Cancel</button>
+        <button type="submit" class="btn btn-primary">Book in</button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <!-- Suggest a change button (always visible) -->

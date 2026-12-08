@@ -5,6 +5,7 @@ const path = require('path');
 const pool = require('./db');
 const routes = require('./routes');
 const auth = require('./auth');
+const stock = require('./stock');
 const fs = require('fs');
 
 const app = express();
@@ -18,6 +19,7 @@ app.use(auth.router);
 app.use('/api', auth.requireLogin);
 app.delete('/api/jobs/:id', auth.requireAdmin);
 app.get('/api/jobs/:id/invoice/:type', auth.requireAdmin);
+app.use(stock.router);
 app.use(routes);
 
 // Global error handler

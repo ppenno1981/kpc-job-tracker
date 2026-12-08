@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('./db');
 const { generateInvoice } = require('./invoice');
+const { partsOverview } = require('./stock');
 
 // Generic default tasks (used if no trailer-specific sheet found)
 const DEFAULT_TASKS = {
@@ -196,7 +197,9 @@ router.get('/api/jobs/:id', async (req, res) => {
   );
 
   const parts = await pool.query(
-    'SELECT * FROM job_parts WHERE job_id = $1 ORDER BY sort_order, id',
+    `SELECT jp.*, COALESCE(si.on_hand, 0)::int AS in_stock
+     FROM job_parts jp LEFT JOIN stock_items si ON si.label = jp.label
+     WHERE jp.job_id = $1 ORDER BY jp.sort_order, jp.id`,
     [req.params.id]
   );
 
@@ -343,31 +346,6 @@ router.get('/api/schedule', async (req, res) => {
 });
 
 // ── Parts (ordering) ─────────────────────────────────────────────────────
-// To Order — aggregate unordered parts across all active jobs
-router.get('/api/to-order', async (req, res) => {
-  const { rows } = await pool.query(`
-    SELECT
-      jp.label,
-      jp.part_number,
-      jp.supplier,
-      json_agg(json_build_object(
-        'job_id', j.id,
-        'customer', j.customer_name,
-        'model', COALESCE(j.model, j.trailer_type),
-        'qty', jp.qty
-      ) ORDER BY j.id) AS jobs,
-      COUNT(*) AS line_count
-    FROM job_parts jp
-    JOIN jobs j ON j.id = jp.job_id
-    WHERE jp.ordered = false
-      AND j.archived = false
-      AND j.stage NOT IN ('done')
-    GROUP BY jp.label, jp.part_number, jp.supplier
-    ORDER BY jp.label
-  `);
-  res.json(rows);
-});
-
 router.get('/api/dashboard', async (req, res) => {
   const [stageRes, overdueRes, toOrderRes, recentRes] = await Promise.all([
     pool.query(`
@@ -383,13 +361,7 @@ router.get('/api/dashboard', async (req, res) => {
       ORDER BY due_date ASC
       LIMIT 10
     `),
-    pool.query(`
-      SELECT COUNT(DISTINCT jp.label) AS part_types,
-             COUNT(*) AS total_lines
-      FROM job_parts jp
-      JOIN jobs j ON j.id = jp.job_id
-      WHERE jp.ordered = false AND j.archived = false AND j.stage != 'done'
-    `),
+    partsOverview(),
     pool.query(`
       SELECT id, customer_name, trailer_type, model, stage, created_at
       FROM jobs WHERE archived = false
@@ -399,7 +371,7 @@ router.get('/api/dashboard', async (req, res) => {
   res.json({
     stages: stageRes.rows,
     overdue: overdueRes.rows,
-    to_order: toOrderRes.rows[0],
+    to_order: { part_types: toOrderRes.filter(r => r.to_order > 0).length },
     recent: recentRes.rows,
   });
 });
