@@ -623,7 +623,7 @@ async function renderDashboard() {
           <div style="font-size:36px;font-weight:800;line-height:1.2;margin-top:4px;color:${toOrderParts>0?'var(--warn)':'var(--success)'}">${toOrderParts}</div>
           <div style="font-size:11px;color:var(--fg3);margin-top:2px">part types → View</div>
         </div>
-        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px;${d.overdue.length?'border-color:#ef4444;'}">
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px;${d.overdue.length?'border-color:#ef4444;':''}">
           <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3)">Overdue</div>
           <div style="font-size:36px;font-weight:800;line-height:1.2;margin-top:4px;color:${d.overdue.length?'var(--danger)':'var(--success)'}">${d.overdue.length}</div>
           <div style="font-size:11px;color:var(--fg3);margin-top:2px">jobs past due date</div>
@@ -641,11 +641,12 @@ async function renderDashboard() {
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           ${['quote','fab','galv','order','fit','ready','delivery'].map(s => {
             const n = stageMap[s]||0;
-            return `<div style="text-align:center;min-width:60px">
-              <div style="height:${Math.max(4, Math.round((n/(totalActive||1))*80))}px;background:${STAGE_COLORS[s]};border-radius:4px 4px 0 0;min-height:4px"></div>
-              <div style="font-size:18px;font-weight:700;margin-top:4px">${n}</div>
-              <div style="font-size:10px;color:var(--fg3)">${STAGE_LABELS[s]}</div>
-            </div>`;
+            const h = Math.max(4, Math.round((n/(totalActive||1))*80));
+            return '<div style="text-align:center;min-width:60px">' +
+              '<div style="height:'+h+'px;background:'+STAGE_COLORS[s]+';border-radius:4px 4px 0 0;min-height:4px"></div>' +
+              '<div style="font-size:18px;font-weight:700;margin-top:4px">'+n+'</div>' +
+              '<div style="font-size:10px;color:var(--fg3)">'+STAGE_LABELS[s]+'</div>' +
+            '</div>';
           }).join('')}
         </div>
       </div>
