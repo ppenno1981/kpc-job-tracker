@@ -985,6 +985,7 @@ function makeCard(job, stage) {
 
 // ── Panel ─────────────────────────────────────────────────────────────────
 async function openPanel(id) {
+  if (showDashboard) closeDashboard();
   activeJobId = id;
   closeTeam();
   document.getElementById('detailPanel').hidden = false;
