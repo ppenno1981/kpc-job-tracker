@@ -1617,6 +1617,37 @@ function toggleDriverView() {
   render();
 }
 
+function printDriverSheet() {
+  const list = jobs.filter(j => j.stage === 'delivery');
+  const today = new Date().toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  const rows = list.map((j, i) => {
+    const person = people.find(p => p.id == j.assigned_to);
+    return '<tr>' +
+      '<td>' + (i + 1) + '</td>' +
+      '<td><b>JOB #' + String(j.id).padStart(3,'0') + '</b><br>' + esc(j.model ? 'Boxxa ' + j.model : j.trailer_type || '') + (j.spec ? '<br><small>' + esc(j.spec) + '</small>' : '') + (j.chassis_number ? '<br><small>Chassis: ' + esc(j.chassis_number) + '</small>' : '') + '</td>' +
+      '<td><b>' + esc(j.customer_name) + '</b><br>' + esc(j.customer_phone || '') + '</td>' +
+      '<td style="white-space:pre-line">' + esc(j.customer_address || '— no address —') + '</td>' +
+      '<td>' + (j.due_date ? fmtDate(j.due_date) : '') + (person ? '<br><small>' + esc(person.name) + '</small>' : '') + '</td>' +
+      '<td class="sig"></td>' +
+    '</tr>';
+  }).join('');
+  const win = window.open('', '_blank');
+  win.document.write('<!doctype html><html><head><title>Delivery sheet</title><style>' +
+    'body{font-family:Arial,sans-serif;font-size:12px;margin:24px;color:#000}' +
+    'h1{font-size:18px;margin:0}.sub{color:#555;margin:4px 0 16px}' +
+    'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:8px;vertical-align:top;text-align:left}' +
+    'th{background:#eee;font-size:11px;text-transform:uppercase}.sig{width:140px}small{color:#444}' +
+    '@media print{button{display:none}}' +
+    '</style></head><body>' +
+    '<img src="' + location.origin + '/kpc-logo.jpg" style="height:40px;float:right">' +
+    '<h1>Delivery Sheet</h1><div class="sub">' + today + ' · ' + list.length + ' job' + (list.length !== 1 ? 's' : '') + '</div>' +
+    '<table><thead><tr><th>#</th><th>Job</th><th>Customer</th><th>Address</th><th>Due / Driver</th><th>Signed for</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<button onclick="window.print()" style="margin-top:20px;padding:8px 16px;cursor:pointer">Print</button>' +
+    '</body></html>');
+  win.document.close();
+  win.focus();
+}
+
 function renderDriverView(wrap) {
   const deliveryJobs = jobs.filter(j => j.stage === 'delivery');
   const container = document.createElement('div');
@@ -1630,6 +1661,14 @@ function renderDriverView(wrap) {
   sub.textContent = `${deliveryJobs.length} job${deliveryJobs.length!==1?'s':''} awaiting delivery`;
   container.appendChild(heading);
   container.appendChild(sub);
+  if (deliveryJobs.length) {
+    const printBtn = document.createElement('button');
+    printBtn.className = 'btn btn-sm';
+    printBtn.style.cssText = 'background:#f39c12;color:#fff;margin-bottom:16px';
+    printBtn.textContent = '🖨 Print delivery sheet';
+    printBtn.onclick = printDriverSheet;
+    container.appendChild(printBtn);
+  }
 
   if (!deliveryJobs.length) {
     const empty = document.createElement('div');
