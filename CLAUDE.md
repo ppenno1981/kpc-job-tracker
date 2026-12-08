@@ -23,10 +23,17 @@ The feedback table is in `src/schema.sql`. Routes are in `src/routes.js` under t
 - Vanilla HTML/CSS/JS single-page app (`public/index.html`) — no framework
 - Auto-deploy from GitHub via Railway
 
-## Admin PIN
+## Logins
 
-Set `ADMIN_PIN` env var on Railway (default `1234`).
-The PIN is sent as `X-Admin-Pin` header for admin API routes.
+Everyone logs in with a username and password (`users` table, scrypt hashes,
+session cookie `kpc_session`). Auth code lives in `src/auth.js`; every `/api`
+route except `/api/auth/*` requires a login, and admin-only routes use
+`requireAdmin`. Roles: `admin`, `operative` (linked to a `people` row, sees only
+their jobs), `driver` (lands on Driver View). Admins manage accounts via the
+Users button.
+
+`ADMIN_PIN` (Railway env var, default `1234`) is now only used once: to create
+the first admin account when the `users` table is empty.
 
 ## Stage order
 

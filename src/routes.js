@@ -323,12 +323,6 @@ router.get('/api/schedule', async (req, res) => {
   res.json(rows);
 });
 
-// ── Admin PIN verify ──────────────────────────────────────────────────────
-router.post('/api/admin/verify', (req, res) => {
-  const pin = process.env.ADMIN_PIN || '1234';
-  res.json({ ok: req.body.pin === pin });
-});
-
 // ── Parts (ordering) ─────────────────────────────────────────────────────
 // To Order — aggregate unordered parts across all active jobs
 router.get('/api/to-order', async (req, res) => {
@@ -472,10 +466,6 @@ router.get('/api/galv/sends', async (req, res) => {
 const FEEDBACK_ENABLED = process.env.FEEDBACK_ENABLED !== 'false';
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 } });
-
-function checkAdminPin(req) {
-  return req.headers['x-admin-pin'] === (process.env.ADMIN_PIN || '1234');
-}
 
 function detectImageType(buf) {
   if (!buf || buf.length < 12) return null;

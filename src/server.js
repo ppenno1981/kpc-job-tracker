@@ -4,13 +4,20 @@ const express = require('express');
 const path = require('path');
 const pool = require('./db');
 const routes = require('./routes');
+const auth = require('./auth');
 const fs = require('fs');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.set('trust proxy', 1);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
+app.use('/api', auth.loadUser);
+app.use(auth.router);
+app.use('/api', auth.requireLogin);
+app.delete('/api/jobs/:id', auth.requireAdmin);
+app.get('/api/jobs/:id/invoice/:type', auth.requireAdmin);
 app.use(routes);
 
 // Global error handler

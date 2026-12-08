@@ -37,6 +37,8 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5;min-height:100vh}
 
+[hidden]{display:none!important}
+
 /* Header */
 .header{position:sticky;top:0;z-index:100;background:var(--steel);display:flex;align-items:center;gap:12px;padding:0 20px;height:56px;color:#fff}
 .header-logo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:17px;color:#fff;display:flex;align-items:center;gap:8px}
@@ -330,26 +332,56 @@ textarea{resize:vertical;min-height:60px}
 </div>
 
 <!-- Admin PIN Modal -->
-<div class="modal-overlay" id="adminModal" hidden>
-  <div class="modal" style="max-width:320px">
+<!-- Login screen -->
+<div id="loginScreen" style="display:none;position:fixed;inset:0;z-index:1000;background:var(--steel);align-items:center;justify-content:center;padding:16px">
+  <div style="background:var(--surface);border-radius:12px;padding:32px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.35)">
+    <img src="/kpc-logo.jpg" alt="KPC Engineering" style="height:64px;display:block;margin:0 auto 20px;border-radius:6px">
+    <form id="loginForm" onsubmit="doLogin(event)">
+      <div style="font-weight:700;font-size:18px;margin-bottom:16px;text-align:center">Log in</div>
+      <div class="form-group"><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" required></div>
+      <div class="form-group"><label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password" required></div>
+      <div id="li-err" style="color:var(--danger);font-size:13px;min-height:18px;margin-bottom:8px"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center" type="submit">Log in</button>
+    </form>
+    <form id="setupForm" onsubmit="doSetup(event)" style="display:none">
+      <div style="font-weight:700;font-size:18px;margin-bottom:4px;text-align:center">Create the first admin</div>
+      <div style="font-size:12px;color:var(--fg2);margin-bottom:16px;text-align:center">No accounts exist yet. Enter the current admin PIN to set up your admin login.</div>
+      <div class="form-group"><label for="su-name">Your name</label><input id="su-name" autocomplete="name" required></div>
+      <div class="form-group"><label for="su-user">Username</label><input id="su-user" autocomplete="username" autocapitalize="none" required></div>
+      <div class="form-group"><label for="su-pass">Password (8+ characters)</label><input id="su-pass" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="form-group"><label for="su-pin">Admin PIN</label><input id="su-pin" type="password" autocomplete="off" required></div>
+      <div id="su-err" style="color:var(--danger);font-size:13px;min-height:18px;margin-bottom:8px"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center" type="submit">Create admin account</button>
+    </form>
+  </div>
+</div>
+
+<!-- Users (admin) -->
+<div class="modal-overlay" id="usersModal" hidden>
+  <div class="modal" style="max-width:720px">
     <div class="modal-header">
-      <span class="modal-title">Admin Login</span>
-      <button class="close-btn" onclick="document.getElementById('adminModal').hidden=true">&times;</button>
+      <span class="modal-title">Users</span>
+      <button class="close-btn" onclick="document.getElementById('usersModal').hidden=true" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
-      <div class="form-group">
-        <label>PIN</label>
-        <input id="adminPin" type="password" placeholder="Enter admin PIN" onkeydown="if(event.key==='Enter')verifyAdmin()">
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="document.getElementById('adminModal').hidden=true">Cancel</button>
-      <button class="btn btn-primary" onclick="verifyAdmin()">Unlock</button>
+      <div id="usersList" style="margin-bottom:20px"></div>
+      <div class="section-h">Add a user</div>
+      <form id="newUserForm" onsubmit="createUser(event)" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end">
+        <div class="form-group" style="margin:0"><label for="nu-name">Name</label><input id="nu-name" required></div>
+        <div class="form-group" style="margin:0"><label for="nu-user">Username</label><input id="nu-user" autocapitalize="none" autocomplete="off" required></div>
+        <div class="form-group" style="margin:0"><label for="nu-role">Role</label>
+          <select id="nu-role" onchange="document.getElementById('nu-person-row').style.display=this.value==='operative'?'':'none'">
+            <option value="operative">Operative</option><option value="driver">Driver</option><option value="admin">Admin</option>
+          </select></div>
+        <div class="form-group" style="margin:0" id="nu-person-row"><label for="nu-person">Operative</label><select id="nu-person"></select></div>
+        <div class="form-group" style="margin:0"><label for="nu-pass">Password (8+ characters)</label><input id="nu-pass" type="text" autocomplete="off" minlength="8" required></div>
+        <button class="btn btn-primary" type="submit" style="justify-content:center">Add user</button>
+      </form>
+      <div id="nu-err" style="color:var(--danger);font-size:13px;margin-top:8px"></div>
     </div>
   </div>
 </div>
 
-<!-- Galv List Modal -->
 <div class="modal-overlay" id="galvModal" hidden>
   <div class="modal" style="max-width:600px">
     <div class="modal-header">
@@ -403,9 +435,10 @@ textarea{resize:vertical;min-height:60px}
       style="align-items:center;gap:6px;padding:5px 10px;border-radius:var(--radius);border:none;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;display:flex">
       Feedback <span id="feedbackBadge" style="display:none;background:#1d4ed8;color:#fff;border-radius:10px;padding:1px 6px;font-size:11px"></span>
     </button>
-    <button class="btn btn-ghost btn-sm" id="adminBtn" onclick="toggleAdmin()">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-      <span id="adminLabel">Admin</span>
+    <button class="btn btn-ghost btn-sm" id="usersBtn" onclick="openUsers()" hidden>Users</button>
+    <button class="btn btn-ghost btn-sm" id="accountBtn" onclick="logout()" title="Log out">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+      <span id="accountLabel">Log out</span>
     </button>
     <button class="btn btn-primary btn-sm" onclick="openNewJob()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -510,14 +543,20 @@ let isAdmin = false;
 let showArchived = false;
 let showDriverView = false;
 let activeOperative = null; // null = admin/all view, person id = operative view
-let adminPin = null; // stored after login for API calls
+let currentUser = null;
 
 // ── API helpers ───────────────────────────────────────────────────────────
+async function apiFetch(url, opts) {
+  const r = await fetch(url, opts);
+  if (r.status === 401 && !url.startsWith('/api/auth/')) { showLogin(); throw new Error('Not logged in'); }
+  return r.json();
+}
+const jsonOpts = (method, body) => ({ method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
 const api = {
-  get: url => fetch(url).then(r => r.json()),
-  post: (url, body) => fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()),
-  patch: (url, body) => fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()),
-  delete: url => fetch(url,{method:'DELETE'}).then(r=>r.json()),
+  get: url => apiFetch(url),
+  post: (url, body) => apiFetch(url, jsonOpts('POST', body)),
+  patch: (url, body) => apiFetch(url, jsonOpts('PATCH', body)),
+  delete: url => apiFetch(url, { method:'DELETE' }),
 };
 
 // ── To Order ──────────────────────────────────────────────────────────────
@@ -858,11 +897,10 @@ async function saveFbItem(id) {
 
 // ── Init ──────────────────────────────────────────────────────────────────
 async function init() {
-  [jobs, people] = await Promise.all([api.get('/api/jobs'), api.get('/api/people')]);
-  populateAssignSelect(document.getElementById('n-assign'));
-  render();
-  loadFeedbackCounts();
-  openDashboard();
+  const r = await fetch('/api/auth/me');
+  const d = await r.json();
+  if (!r.ok) return showLogin(d.needs_setup);
+  startApp(d.user);
 }
 
 function openDashboard() {
@@ -1563,46 +1601,140 @@ async function renderSchedule() {
 }
 
 // ── Admin ─────────────────────────────────────────────────────────────────
-function toggleAdmin() {
-  if (isAdmin) {
-    isAdmin = false;
-    adminPin = null;
-    if (showDriverView) { showDriverView = false; document.getElementById('driverLabel').textContent = 'Driver View'; }
-    document.getElementById('adminLabel').textContent = 'Admin';
-    document.getElementById('adminBtn').style.background = '';
-    document.getElementById('driverBtn').hidden = true;
-    document.getElementById('driverBtn').style.background = '';
-    document.getElementById('driverBtn').style.color = '#f39c12';
-    // feedbackNavBtn always visible
-    render();
-    if (activeJobId) refreshPanel(activeJobId);
-    toast('Admin mode off');
+function showLogin(needsSetup) {
+  currentUser = null;
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('loginForm').style.display = needsSetup ? 'none' : '';
+  document.getElementById('setupForm').style.display = needsSetup ? '' : 'none';
+  setTimeout(() => document.getElementById(needsSetup ? 'su-name' : 'li-user').focus(), 50);
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  const err = document.getElementById('li-err');
+  err.textContent = '';
+  const r = await fetch('/api/auth/login', jsonOpts('POST', {
+    username: document.getElementById('li-user').value,
+    password: document.getElementById('li-pass').value,
+  }));
+  const d = await r.json();
+  if (!r.ok) { err.textContent = d.error || 'Could not log in.'; document.getElementById('li-pass').select(); return; }
+  document.getElementById('li-pass').value = '';
+  startApp(d.user);
+}
+
+async function doSetup(e) {
+  e.preventDefault();
+  const err = document.getElementById('su-err');
+  err.textContent = '';
+  const r = await fetch('/api/auth/setup', jsonOpts('POST', {
+    display_name: document.getElementById('su-name').value,
+    username: document.getElementById('su-user').value,
+    password: document.getElementById('su-pass').value,
+    pin: document.getElementById('su-pin').value,
+  }));
+  const d = await r.json();
+  if (!r.ok) { err.textContent = d.error || 'Could not create the account.'; return; }
+  startApp(d.user);
+}
+
+async function logout() {
+  if (!confirm('Log out of the job tracker?')) return;
+  await fetch('/api/auth/logout', { method:'POST' });
+  location.reload();
+}
+
+function applyRole() {
+  const role = currentUser.role;
+  isAdmin = role === 'admin';
+  document.getElementById('accountLabel').textContent = currentUser.display_name + ' · Log out';
+  document.getElementById('usersBtn').hidden = !isAdmin;
+  document.getElementById('driverBtn').hidden = !(isAdmin || role === 'driver');
+  document.getElementById('teamBtn').hidden = role !== 'admin';
+  document.getElementById('operViewBtn').hidden = role === 'driver';
+}
+
+async function startApp(user) {
+  currentUser = user;
+  document.getElementById('loginScreen').style.display = 'none';
+  applyRole();
+  [jobs, people] = await Promise.all([api.get('/api/jobs'), api.get('/api/people')]);
+  populateAssignSelect(document.getElementById('n-assign'));
+  loadFeedbackCounts();
+  if (user.role === 'operative' && user.person_id && people.some(p => p.id == user.person_id)) {
+    selectOperative(user.person_id);
+  } else if (user.role === 'driver') {
+    if (!showDriverView) toggleDriverView();
   } else {
-    document.getElementById('adminPin').value = '';
-    document.getElementById('adminModal').hidden = false;
-    setTimeout(()=>document.getElementById('adminPin').focus(), 100);
+    render();
+    if (user.role === 'admin') openDashboard();
   }
 }
 
-async function verifyAdmin() {
-  const pin = document.getElementById('adminPin').value;
-  const { ok } = await api.post('/api/admin/verify', { pin });
-  if (ok) {
-    isAdmin = true;
-    adminPin = pin;
-    document.getElementById('adminModal').hidden = true;
-    document.getElementById('adminLabel').textContent = 'Admin ✓';
-    document.getElementById('adminBtn').style.background = 'rgba(255,255,255,.25)';
-    document.getElementById('driverBtn').hidden = false;
-    loadFeedbackCounts();
-    render();
-    if (activeJobId) refreshPanel(activeJobId);
-    toast('Admin mode on');
-  } else {
-    toast('Wrong PIN');
-    document.getElementById('adminPin').value = '';
-    document.getElementById('adminPin').focus();
-  }
+// ── Users (admin) ─────────────────────────────────────────────────────────
+const ROLE_LABELS = { admin:'Admin', operative:'Operative', driver:'Driver' };
+
+async function openUsers() {
+  document.getElementById('usersModal').hidden = false;
+  document.getElementById('nu-person').innerHTML = '<option value="">— none —</option>' +
+    people.map(p => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('');
+  await renderUsers();
+}
+
+async function renderUsers() {
+  const el = document.getElementById('usersList');
+  const users = await api.get('/api/users');
+  if (!users.length) { el.innerHTML = '<div style="color:var(--fg3)">No users yet.</div>'; return; }
+  el.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:13px">' +
+    '<thead><tr style="text-align:left;color:var(--fg3);font-size:11px;text-transform:uppercase"><th style="padding:6px">Name</th><th style="padding:6px">Username</th><th style="padding:6px">Role</th><th style="padding:6px">Operative</th><th style="padding:6px"></th></tr></thead><tbody>' +
+    users.map(u => {
+      const person = people.find(p => p.id == u.person_id);
+      const self = u.id === currentUser.id;
+      return '<tr style="border-top:1px solid var(--border);' + (u.active ? '' : 'opacity:.5') + '">' +
+        '<td style="padding:8px 6px;font-weight:600">' + esc(u.display_name) + (self ? ' <span style="color:var(--fg3);font-weight:400">(you)</span>' : '') + '</td>' +
+        '<td style="padding:8px 6px;font-family:monospace">' + esc(u.username) + '</td>' +
+        '<td style="padding:8px 6px">' + ROLE_LABELS[u.role] + (u.active ? '' : ' · disabled') + '</td>' +
+        '<td style="padding:8px 6px">' + (person ? esc(person.name) : '—') + '</td>' +
+        '<td style="padding:8px 6px;text-align:right;white-space:nowrap">' +
+          '<button class="btn btn-secondary btn-sm" onclick="resetUserPassword(' + u.id + ')">Reset password</button> ' +
+          (self ? '' : '<button class="btn btn-secondary btn-sm" onclick="setUserActive(' + u.id + ',' + !u.active + ')">' + (u.active ? 'Disable' : 'Enable') + '</button>') +
+        '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function createUser(e) {
+  e.preventDefault();
+  const err = document.getElementById('nu-err');
+  err.textContent = '';
+  const role = document.getElementById('nu-role').value;
+  const r = await fetch('/api/users', jsonOpts('POST', {
+    display_name: document.getElementById('nu-name').value,
+    username: document.getElementById('nu-user').value,
+    role,
+    person_id: role === 'operative' ? document.getElementById('nu-person').value : null,
+    password: document.getElementById('nu-pass').value,
+  }));
+  const d = await r.json();
+  if (!r.ok) { err.textContent = d.error || 'Could not add the user.'; return; }
+  document.getElementById('newUserForm').reset();
+  document.getElementById('nu-person-row').style.display = '';
+  toast('Added ' + d.display_name);
+  renderUsers();
+}
+
+async function resetUserPassword(id) {
+  const pw = prompt('New password (8+ characters):');
+  if (pw == null) return;
+  const r = await fetch('/api/users/' + id, jsonOpts('PATCH', { password: pw }));
+  const d = await r.json();
+  toast(r.ok ? 'Password changed — they\'ll need to log in again' : (d.error || 'Could not change password'));
+}
+
+async function setUserActive(id, active) {
+  const r = await fetch('/api/users/' + id, jsonOpts('PATCH', { active }));
+  const d = await r.json();
+  if (!r.ok) { toast(d.error || 'Could not update user'); return; }
+  renderUsers();
 }
 
 // ── Driver view ───────────────────────────────────────────────────────────
@@ -1728,7 +1860,7 @@ function renderOperativeView(wrap) {
       <div style="font-weight:700;font-size:18px">${esc(person.name)}'s Jobs</div>
       <div style="font-size:12px;color:var(--fg3)">${myJobs.length} active job${myJobs.length!==1?'s':''}</div>
     </div>
-    <button class="btn btn-ghost btn-sm" onclick="exitOperativeView()" style="margin-left:auto">← All Jobs</button>`;
+    ${currentUser && currentUser.role === 'operative' ? '' : '<button class="btn btn-ghost btn-sm" onclick="exitOperativeView()" style="margin-left:auto">← All Jobs</button>'}`;
   container.appendChild(header);
 
   if (!myJobs.length) {
@@ -1796,6 +1928,7 @@ function openPersonPicker() {
 }
 
 function exitOperativeView() {
+  if (currentUser && currentUser.role === 'operative') return;
   activeOperative = null;
   const btn = document.getElementById('operViewBtn');
   btn.style.background = '';
@@ -1814,7 +1947,7 @@ function selectOperative(personId) {
   btn.style.background = person.color;
   btn.style.color = '#fff';
   btn.style.borderColor = person.color;
-  document.getElementById('operViewLabel').textContent = person.name + ' ✕';
+  document.getElementById('operViewLabel').textContent = person.name + (currentUser && currentUser.role === 'operative' ? '' : ' ✕');
   render();
 }
 
