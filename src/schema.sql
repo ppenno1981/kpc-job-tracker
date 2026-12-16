@@ -159,6 +159,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TIMESTAMPTZ NOT NULL
 );
 
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='jobs' AND column_name='fitter_id') THEN
+    ALTER TABLE jobs ADD COLUMN fitter_id INTEGER REFERENCES people(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS stock_items (
   id SERIAL PRIMARY KEY,
   label TEXT NOT NULL UNIQUE,

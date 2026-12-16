@@ -215,16 +215,16 @@ router.get('/api/jobs/:id', async (req, res) => {
 // ── Create job ────────────────────────────────────────────────────────────
 router.post('/api/jobs', async (req, res) => {
   const { customer_name, customer_phone, customer_email, trailer_type, model, spec, notes,
-          assigned_to, due_date } = req.body;
+          assigned_to, fitter_id, due_date } = req.body;
   const { price, deposit_amount, deposit_paid } = isAdminReq(req) ? req.body : {};
 
   const { rows } = await pool.query(`
     INSERT INTO jobs (customer_name, customer_phone, customer_email, trailer_type, model, spec,
-      notes, price, deposit_amount, deposit_paid, assigned_to, due_date, stage)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'quote') RETURNING id
+      notes, price, deposit_amount, deposit_paid, assigned_to, due_date, stage, fitter_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'quote',$13) RETURNING id
   `, [customer_name, customer_phone||null, customer_email||null, trailer_type||null,
       model||null, spec||null, notes||null, price||0, deposit_amount||0,
-      deposit_paid||false, assigned_to||null, due_date||null]);
+      deposit_paid||false, assigned_to||null, due_date||null, fitter_id||null]);
 
   const jobId = rows[0].id;
 
@@ -265,7 +265,7 @@ router.post('/api/jobs', async (req, res) => {
 router.patch('/api/jobs/:id', async (req, res) => {
   const allowed = ['customer_name','customer_phone','customer_email','customer_address',
     'trailer_type','model','spec','notes','extras','chassis_number','price','deposit_amount',
-    'deposit_paid','balance_paid','stage','assigned_to','due_date','fitting_date','fab_date','archived'];
+    'deposit_paid','balance_paid','stage','assigned_to','fitter_id','due_date','fitting_date','fab_date','archived'];
   if (!isAdminReq(req) && MONEY_FIELDS.some(f => f in req.body)) {
     return res.status(403).json({ error: 'Only admins can change prices.' });
   }

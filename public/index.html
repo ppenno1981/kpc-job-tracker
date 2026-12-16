@@ -305,7 +305,8 @@ textarea{resize:vertical;min-height:60px}
 
       <div class="section-h">Assignment</div>
       <div class="form-row">
-        <div class="form-group"><label>Assigned To</label><select id="n-assign"><option value="">Unassigned</option></select></div>
+        <div class="form-group"><label>Fabricator</label><select id="n-assign"><option value="">Unassigned</option></select></div>
+        <div class="form-group"><label>Fitter</label><select id="n-fitter"><option value="">Same as fabricator</option></select></div>
         <div class="form-group"><label>Target Completion</label><input id="n-due" type="date"></div>
       </div>
 
@@ -1056,8 +1057,8 @@ async function loadJobs() {
   if(showTeam) renderTeam();
 }
 
-function populateAssignSelect(sel) {
-  sel.innerHTML = '<option value="">Unassigned</option>' +
+function populateAssignSelect(sel, noneLabel = 'Unassigned') {
+  sel.innerHTML = `<option value="">${noneLabel}</option>` +
     people.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
 }
 
@@ -1171,55 +1172,7 @@ async function openPanel(id) {
   document.getElementById('detailPanel').hidden = false;
   document.getElementById('panelBody').innerHTML = '<div class="loader">Loading…</div>';
   const job = await api.get(`/api/jobs/${id}`);
-  if (activeOperative) { renderOperativePanel(job); } else { renderPanel(job); }
-}
-
-function renderOperativePanel(job) {
-  const stage = STAGES.find(s => s.id === job.stage);
-  const stageTasks = (job.tasks||[]).filter(t => t.stage === job.stage);
-  const done = stageTasks.filter(t=>t.done).length;
-
-  document.getElementById('panelTitle').textContent = `JOB #${String(job.id).padStart(3,'0')} · ${job.customer_name}`;
-  document.getElementById('panelSub').textContent = `${job.trailer_type||''}${job.spec?' · '+job.spec:''}`;
-
-  let html = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
-    <span style="font-size:12px;padding:4px 10px;border-radius:12px;background:${stage?.color}22;color:${stage?.color};font-weight:600">${stage?.label||job.stage}</span>
-    ${job.due_date?`<span style="font-size:12px;color:${new Date(job.due_date)<new Date()?'var(--danger)':'var(--fg3)'}">${new Date(job.due_date)<new Date()?'⚠ Overdue · ':''}Due ${fmtDate(job.due_date)}</span>`:''}
-  </div>`;
-
-  if (stageTasks.length) {
-    html += `<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:${stage?.color};margin-bottom:10px">${stage?.label} Tasks (${done}/${stageTasks.length})</div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px">`;
-    stageTasks.forEach(t => {
-      html += `<label id="oper-task-${t.id}" style="display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--surface2);border-radius:var(--radius);cursor:pointer;border:1px solid ${t.done?'var(--success)':'var(--border)'};transition:border-color .15s">
-        <input type="checkbox" ${t.done?'checked':''} style="width:20px;height:20px;accent-color:var(--success);flex-shrink:0;cursor:pointer"
-          onchange="toggleOperativeTask(${t.id},this.checked,${job.id})">
-        <span style="font-size:14px;font-weight:500;${t.done?'text-decoration:line-through;opacity:.5':''}">${esc(t.label)}</span>
-      </label>`;
-    });
-    html += '</div>';
-  } else {
-    html += `<div class="empty" style="margin-bottom:20px">No tasks for this stage</div>`;
-  }
-
-  if (job.notes) {
-    html += `<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3);margin-bottom:6px">Notes</div>
-    <div style="font-size:13px;color:var(--fg2);line-height:1.6;padding:12px;background:var(--surface2);border-radius:var(--radius)">${esc(job.notes)}</div>`;
-  }
-
-  document.getElementById('panelBody').innerHTML = html;
-  document.getElementById('panelFooter').innerHTML = '';
-}
-
-async function toggleOperativeTask(taskId, checked, jobId) {
-  await api.patch(`/api/tasks/${taskId}`, { done: checked });
-  const label = document.getElementById(`oper-task-${taskId}`);
-  if (label) {
-    label.style.borderColor = checked ? 'var(--success)' : 'var(--border)';
-    const span = label.querySelector('span');
-    if (span) span.style.cssText = `font-size:14px;font-weight:500;${checked?'text-decoration:line-through;opacity:.5':''}`;
-  }
-  loadJobs();
+  renderPanel(job);
 }
 
 function closePanel() {
@@ -1260,8 +1213,10 @@ function renderPanel(job) {
       </div>`:''}
       <div class="section-h">Stage</div>
       <div class="stage-row" id="sr-stage"></div>
-      <div class="section-h" style="margin-top:14px">Assigned To</div>
+      <div class="section-h" style="margin-top:14px">Fabricator</div>
       <div class="stage-row" id="sr-assign"></div>
+      <div class="section-h" style="margin-top:14px">Fitter</div>
+      <div class="stage-row" id="sr-fitter"></div>
       <div class="section-h">Customer</div>
       <div style="font-size:13px;line-height:2">
         <div><strong>${esc(job.customer_name)}</strong></div>
@@ -1371,22 +1326,26 @@ function renderPanel(job) {
     sr.appendChild(b);
   });
 
-  // Assign buttons
-  const ar = body.querySelector('#sr-assign');
-  const ub = document.createElement('button');
-  ub.className='stage-btn'+((!job.assigned_to)?' active':'');
-  ub.textContent='Unassigned';
-  ub.style.cssText='background:var(--border);color:var(--fg3)';
-  ub.onclick=()=>patchJob(job.id,{assigned_to:''}).then(()=>refreshPanel(job.id));
-  ar.appendChild(ub);
-  people.forEach(p => {
-    const b=document.createElement('button');
-    b.className='stage-btn'+(job.assigned_to==p.id?' active':'');
-    b.textContent=p.name;
-    b.style.cssText=`background:${p.color}22;color:${p.color}`;
-    b.onclick=()=>patchJob(job.id,{assigned_to:p.id}).then(()=>refreshPanel(job.id));
-    ar.appendChild(b);
-  });
+  // Fabricator / fitter buttons
+  const personButtons = (rowId, field, noneLabel) => {
+    const row = body.querySelector(rowId);
+    const ub = document.createElement('button');
+    ub.className = 'stage-btn' + (!job[field] ? ' active' : '');
+    ub.textContent = noneLabel;
+    ub.style.cssText = 'background:var(--border);color:var(--fg3)';
+    ub.onclick = () => patchJob(job.id, {[field]: ''}).then(() => refreshPanel(job.id));
+    row.appendChild(ub);
+    people.forEach(p => {
+      const b = document.createElement('button');
+      b.className = 'stage-btn' + (job[field] == p.id ? ' active' : '');
+      b.textContent = p.name;
+      b.style.cssText = `background:${p.color}22;color:${p.color}`;
+      b.onclick = () => patchJob(job.id, {[field]: p.id}).then(() => refreshPanel(job.id));
+      row.appendChild(b);
+    });
+  };
+  personButtons('#sr-assign', 'assigned_to', 'Unassigned');
+  personButtons('#sr-fitter', 'fitter_id', 'Same as fabricator');
 
   // Task checkboxes
   body.querySelectorAll('input[data-task]').forEach(cb => {
@@ -1403,8 +1362,8 @@ function renderPanel(job) {
     };
   });
 
-  document.getElementById('panelFooter').innerHTML = `
-    <button class="btn btn-danger btn-sm" onclick="deleteJob(${job.id})">Delete Job</button>`;
+  document.getElementById('panelFooter').innerHTML = isAdmin
+    ? `<button class="btn btn-danger btn-sm" onclick="deleteJob(${job.id})">Delete Job</button>` : '';
 }
 
 function renderTasksHTML(job) {
@@ -1553,7 +1512,7 @@ function renderTeam() {
   const body = document.getElementById('teamBody');
   let html = '';
   people.forEach(p => {
-    const myJobs = jobs.filter(j=>j.stage!=='done'&&j.assigned_to==p.id);
+    const myJobs = jobs.filter(j=>j.stage!=='done'&&worksOn(j,p.id));
     html += `<div class="person-card">
       <div class="person-header">
         <div class="person-avatar" style="background:${p.color}">${p.initials}</div>
@@ -1599,6 +1558,7 @@ async function saveNewJob() {
     deposit_amount: parseFloat(document.getElementById('n-deposit').value)||0,
     deposit_paid: document.getElementById('n-deposited').checked,
     assigned_to: v('n-assign')||null,
+    fitter_id: v('n-fitter')||null,
     due_date: v('n-due')||null,
   };
   const { id } = await api.post('/api/jobs', body);
@@ -1606,6 +1566,7 @@ async function saveNewJob() {
   ['n-cust','n-phone','n-email','n-type','n-spec','n-notes','n-price','n-deposit','n-due'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('n-deposited').checked=false;
   document.getElementById('n-assign').value='';
+  document.getElementById('n-fitter').value='';
   await refreshJobs();
   toast('Job created');
   openPanel(id);
@@ -1791,6 +1752,7 @@ async function startApp(user) {
   applyRole();
   [jobs, people] = await Promise.all([api.get('/api/jobs'), api.get('/api/people')]);
   populateAssignSelect(document.getElementById('n-assign'));
+  populateAssignSelect(document.getElementById('n-fitter'), 'Same as fabricator');
   loadFeedbackCounts();
   if (user.role === 'operative' && user.person_id && people.some(p => p.id == user.person_id)) {
     selectOperative(user.person_id);
@@ -1976,10 +1938,16 @@ function renderDriverView(wrap) {
 }
 
 // ── Operative view ────────────────────────────────────────────────────────
+const fitterOf = j => j.fitter_id || j.assigned_to;
+const worksOn = (j, personId) => j.assigned_to == personId || fitterOf(j) == personId;
+function jobRoleFor(j, personId) {
+  const fab = j.assigned_to == personId, fit = fitterOf(j) == personId;
+  return fab && fit ? 'Fabricating &amp; fitting' : fab ? 'Fabricating' : 'Fitting';
+}
 function renderOperativeView(wrap) {
   const person = people.find(p => p.id == activeOperative);
   if (!person) return;
-  const myJobs = jobs.filter(j => j.assigned_to == activeOperative);
+  const myJobs = jobs.filter(j => worksOn(j, activeOperative));
   const container = document.createElement('div');
   container.style.cssText = 'flex:1;overflow-y:auto;padding:20px;max-width:900px';
 
@@ -2025,7 +1993,8 @@ function renderOperativeView(wrap) {
           <div>
             <div style="font-size:11px;color:var(--fg3);font-weight:600;margin-bottom:2px">JOB #${String(j.id).padStart(3,'0')}</div>
             <div style="font-weight:700;font-size:14px">${esc(j.customer_name)}</div>
-            <div style="font-size:12px;color:var(--fg2)">${esc(j.trailer_type||'')}${j.spec?' · '+esc(j.spec):''}</div>
+            <div style="font-size:12px;color:var(--fg2)">${esc(j.model?'Boxxa '+j.model:j.trailer_type||'')}${j.spec?' · '+esc(j.spec):''}</div>
+            <div style="font-size:11px;font-weight:600;color:var(--accent);margin-top:3px">${jobRoleFor(j, activeOperative)}</div>
           </div>
           ${j.due_date?`<div style="font-size:11px;font-weight:600;color:${isOverdue?'var(--danger)':'var(--fg3)'};white-space:nowrap">${isOverdue?'⚠ ':''}Due ${fmtDate(j.due_date)}</div>`:''}
         </div>
