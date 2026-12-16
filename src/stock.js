@@ -13,7 +13,7 @@ const who = req => (req.user ? req.user.display_name : null);
 async function partsOverview(db = pool) {
   const { rows } = await db.query(`
     WITH waiting AS (
-      SELECT jp.label, jp.part_number, jp.supplier, jp.ordered, ${QTY} AS q,
+      SELECT jp.id AS part_id, jp.label, jp.part_number, jp.supplier, jp.ordered, ${QTY} AS q,
              j.id AS job_id, j.customer_name, COALESCE(j.model, j.trailer_type) AS model, j.due_date, jp.qty
       FROM job_parts jp JOIN jobs j ON j.id = jp.job_id
       WHERE ${ACTIVE} AND jp.arrived = false
@@ -24,7 +24,7 @@ async function partsOverview(db = pool) {
            SUM(w.q)::int AS needed,
            SUM(CASE WHEN w.ordered THEN w.q ELSE 0 END)::int AS on_order,
            COALESCE(MAX(si.on_hand), 0)::int AS in_stock,
-           json_agg(json_build_object('job_id', w.job_id, 'customer', w.customer_name, 'model', w.model,
+           json_agg(json_build_object('part_id', w.part_id, 'q', w.q, 'job_id', w.job_id, 'customer', w.customer_name, 'model', w.model,
                                       'qty', w.qty, 'ordered', w.ordered, 'due_date', w.due_date)
                     ORDER BY w.due_date NULLS LAST, w.job_id) AS jobs
     FROM waiting w LEFT JOIN stock_items si ON si.label = w.label

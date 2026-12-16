@@ -614,6 +614,7 @@ function renderToOrderTable(rows) {
           '<a href="#" onclick="openPanel(' + j.job_id + ');return false" style="color:var(--accent);text-decoration:none;font-weight:600">' + esc(j.customer) + '</a>' +
           '<span style="color:var(--fg3)">' + esc(j.model || '') + ' &times; ' + esc(j.qty) + '</span>' +
           (j.ordered ? '<span title="Ordered" style="color:var(--success)">✓ ordered</span>' : '') +
+          (r.in_stock >= j.q ? '<button class="btn btn-primary btn-sm" style="padding:2px 8px;font-size:11px;margin-left:4px" onclick="useStockFromList(' + j.part_id + ')">Use stock</button>' : '') +
         '</span>').join('');
       const anyUnordered = r.jobs.some(j => !j.ordered);
       return '<tr style="border-top:1px solid var(--border)">' +
@@ -685,6 +686,14 @@ async function submitBookIn(e) {
   toast(d.summary);
   if (document.getElementById('toOrderOverlay').style.display === 'flex') renderStockTab();
   if (activeJobId) refreshPanel(activeJobId);
+  loadJobs();
+}
+
+async function useStockFromList(partId) {
+  const d = await api.post('/api/parts/' + partId + '/use-stock', {});
+  if (d && d.error) { toast(d.error); return; }
+  toast('Taken from stock');
+  renderStockTab();
   loadJobs();
 }
 
